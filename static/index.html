@@ -1,6 +1,171 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PlateRelay</title></head>
-<body><h1>PlateRelay</h1><p>Placeholder. Frontend coming soon.</p></body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PlateRelay — Canteen Surplus Food Rescue</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="safety-banner">
+    <strong>Food-Safety Notice:</strong> PlateRelay coordinates pickup windows and handovers only.
+    It <strong>does not certify food safety</strong>. Always follow local food-safety guidelines and verify condition at pickup.
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <h1>PlateRelay</h1>
+      <span class="subtitle">Canteen Surplus Rescue</span>
+    </div>
+
+    <div class="role-switcher">
+      <label for="userSelect">Acting as (<code>X-User-Id</code>):</label>
+      <select id="userSelect">
+        <option value="">Loading users...</option>
+      </select>
+      <span id="userBadge" class="badge"></span>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="listingsTab">Live Listings</button>
+    <button class="tab" data-tab="postTab" id="postTabBtn">Post Surplus</button>
+    <button class="tab" data-tab="historyTab">History & Claims</button>
+    <button class="tab" data-tab="adminTab" id="adminTabBtn">Admin Panel</button>
+  </nav>
+
+  <main class="container">
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- LIVE LISTINGS -->
+    <section id="listingsTab" class="tab-panel active">
+      <div class="section-header">
+        <div>
+          <h2>Available Surplus Food</h2>
+          <p class="muted">Sorted earliest pickup deadline first. Expired listings are automatically removed by the server.</p>
+        </div>
+        <button id="refreshBtn" class="btn secondary">Refresh</button>
+      </div>
+      <div id="listingsGrid" class="grid"></div>
+    </section>
+
+    <!-- POST SURPLUS (CANTEEN) -->
+    <section id="postTab" class="tab-panel">
+      <div class="card form-card">
+        <h2>Post Surplus Food Listing</h2>
+        <p class="muted">Available to approved, unblocked canteens only.</p>
+        <form id="postForm">
+          <div class="form-row">
+            <label>Food name *
+              <input type="text" name="food_name" placeholder="e.g. Vegetable Biryani" required />
+            </label>
+            <label>Quantity *
+              <input type="text" name="quantity" placeholder="e.g. 20 plates" required />
+            </label>
+          </div>
+
+          <div class="form-row">
+            <label>Diet *
+              <select name="diet" required>
+                <option value="veg">Veg</option>
+                <option value="non-veg">Non-Veg</option>
+              </select>
+            </label>
+            <label>Allergens (comma separated)
+              <input type="text" name="allergens" placeholder="e.g. nuts, dairy" />
+            </label>
+          </div>
+
+          <div class="form-row">
+            <label>Prepared at *
+              <input type="datetime-local" name="prepared_at" required />
+            </label>
+            <label>Pickup deadline *
+              <input type="datetime-local" name="pickup_deadline" required />
+            </label>
+          </div>
+
+          <label>Pickup location *
+            <input type="text" name="location" placeholder="e.g. Central Canteen, Gate 2" required />
+          </label>
+
+          <label class="checkbox-line">
+            <input type="checkbox" id="canteenSafetyCheck" required />
+            I confirm food was kept covered, hygienically stored, and not previously served.
+          </label>
+
+          <div id="postError" class="form-error hidden"></div>
+          <button type="submit" class="btn primary">Publish Listing</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- HISTORY & CLAIMS -->
+    <section id="historyTab" class="tab-panel">
+      <div class="section-header">
+        <div>
+          <h2>Activity History & Claims</h2>
+          <p class="muted">Scoped to your selected role. Claiming agencies see their 4-digit pickup codes here.</p>
+        </div>
+        <button id="refreshHistoryBtn" class="btn secondary">Refresh History</button>
+      </div>
+
+      <h3>Claims & Active Pickups</h3>
+      <div id="claimsList" class="stack"></div>
+
+      <h3 style="margin-top: 24px;">Audit Event Log</h3>
+      <div id="eventsList" class="stack"></div>
+    </section>
+
+    <!-- ADMIN PANEL -->
+    <section id="adminTab" class="tab-panel">
+      <div class="section-header">
+        <div>
+          <h2>User Approvals & Blocking</h2>
+          <p class="muted">Admin only. Blocked users receive 403 on all actions.</p>
+        </div>
+        <button id="refreshAdminBtn" class="btn secondary">Refresh Users</button>
+      </div>
+      <div id="adminUsersList" class="stack"></div>
+    </section>
+  </main>
+
+  <!-- AGENCY ACCEPTANCE CHECKLIST MODAL -->
+  <div id="claimModal" class="modal hidden">
+    <div class="modal-content">
+      <h3>Agency Acceptance Checklist</h3>
+      <p id="claimModalTitle" class="muted"></p>
+      <label class="checkbox-line">
+        <input type="checkbox" class="claim-check" /> We can collect before the pickup deadline.
+      </label>
+      <label class="checkbox-line">
+        <input type="checkbox" class="claim-check" /> We have clean, food-safe transport containers.
+      </label>
+      <label class="checkbox-line">
+        <input type="checkbox" class="claim-check" /> We understand PlateRelay does not certify food safety.
+      </label>
+      <div class="modal-actions">
+        <button id="cancelClaimModal" class="btn secondary">Cancel</button>
+        <button id="confirmClaimBtn" class="btn primary" disabled>Confirm Claim</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RELEASE REASON MODAL -->
+  <div id="releaseModal" class="modal hidden">
+    <div class="modal-content">
+      <h3>Release Claim</h3>
+      <p class="muted">Releasing returns the listing to available (if before deadline) and does not bar your agency from reclaiming.</p>
+      <label>Reason (required)
+        <input type="text" id="releaseReasonInput" placeholder="e.g. Vehicle broke down" />
+      </label>
+      <div class="modal-actions">
+        <button id="cancelReleaseModal" class="btn secondary">Cancel</button>
+        <button id="confirmReleaseBtn" class="btn danger">Release Claim</button>
+      </div>
+    </div>
+  </div>
+
+<script src="/static/app.js"></script>
+</body>
 </html>
