@@ -2,7 +2,7 @@
 
 **Problem ID:** HLT-WM-06
 
-**Title:** Surplus food relay between canteens and verified agencies
+**Title:** Canteen surplus rescue before closing
 
 ## Description
 Canteens often have cooked surplus food that goes to waste. Canteens need to
@@ -17,14 +17,20 @@ any read, so only live food is shown, earliest deadline first. Times are
 accepted as ISO 8601 with offset and stored in UTC. Tables for claims, events,
 and users (roles, approval, blocking) are in place for the claim/reopen flow.
 
-**Current status:** users, listing creation and listing view with expiry are
-implemented. Claiming, reopening missed pickups, and admin actions are not yet.
+One approved agency claims a listing (a single conditional UPDATE plus a
+partial unique index guarantee only one wins) and receives a 4-digit pickup
+code. The owning canteen confirms collection with that code. A missed pickup
+reopens the listing (or expires it if past the deadline) and that agency cannot
+reclaim it. Agencies can release a claim with a reason; canteens can cancel
+unclaimed listings. Claimed listings past their deadline become expired and the
+claim missed. Admins approve and block users; `/api/history` is scoped per role.
 
 Demo role switching uses the `X-User-Id` header. **This is not real
 authentication.**
 
 ## Run
 ```
+# If you ran an earlier version, delete the old platerelay.db first (schema changed).
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python seed.py                 # optional; the app also seeds an empty DB
@@ -36,5 +42,4 @@ Set `PLATERELAY_DB` to change the SQLite file (default `platerelay.db`).
 API reference: [docs/API.md](docs/API.md). The frontend lives in `static/`.
 
 ## AI assistance
-AI coding tools (Claude Code) were used to help write the backend code, tests
-and documentation. Output should be reviewed by the team before submission.
+AI coding tools helped write code, tests and docs.

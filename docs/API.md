@@ -10,7 +10,7 @@ or `...Z`). Responses always use UTC, e.g. `2026-12-27T12:30:00Z`.
 
 Errors: `{"error": "message"}`, plus `"fields": {"field": "reason"}` for
 validation (400). Codes: 400 invalid input, 401 missing/unknown user,
-403 wrong role / unapproved / blocked, 404, 405.
+403 wrong role / unapproved / blocked / not owner, 404, 409 state conflict, 405.
 
 ## GET /api/health
 `200 {"status": "ok"}`
@@ -68,3 +68,63 @@ returned. Each item has the same shape as the POST response.
 ```json
 [ { "id": 1, "food_name": "Vegetable biryani", "status": "available", "...": "..." } ]
 ```
+
+## Listing lifecycle
+`available -> claimed -> collected`. A claimed listing returns to `available`
+on missed pickup or release (or goes to `expired` if the deadline has passed).
+Past-deadline `available` or `claimed` listings become `expired` (an active claim
+becomes `missed`) before every `/api/*` request. `cancelled` is reachable only
+from `available`. All actions below return `409` if the listing is in the wrong
+state, `404` if it does not exist.
+
+## POST /api/listings/{id}/claim
+Approved, unblocked agency only. Body: none.
+`201`:
+```json
+{"claim_id": 7, "pickup_code": "4821", "listing": {"id": 1, "status": "claimed", "...": "..."}}
+```
+The `pickup_code` is returned only here and in the claiming agency's own
+`/api/history` `claims`. `409` if not available, past deadline, already claimed
+(including when two agencies race: exactly one gets 201), or this agency
+previously missed the listing.
+
+## POST /api/listings/{id}/pickup
+Owning canteen only. Body: `{"code": "4821"}` -> `200 {"id": 1, "status": "collected"}`.
+`400` if code is not 4 digits, `403` if wrong code or not the owner.
+
+## POST /api/listings/{id}/missed
+Owning canteen only, listing must be `claimed`. Body: none.
+`200 {"id": 1, "status": "available"}` if before the deadline, else `"expired"`.
+The claim is marked `missed` and that agency cannot reclaim this listing.
+
+## POST /api/listings/{id}/release
+The claiming agency only. Body: `{"reason": "Vehicle broke down"}` (required).
+`200 {"id": 1, "status": "available"}` (or `"expired"` if past the deadline).
+Releasing does not bar the agency from claiming again.
+
+## POST /api/listings/{id}/cancel
+Owning canteen only, listing must be `available` (`409` if claimed).
+`200 {"id": 1, "status": "cancelled"}`.
+
+## POST /api/users/{id}/approve  ·  POST /api/users/{id}/block
+Admin only, no body. `200` returns the updated user. `404` for an unknown id.
+Blocked users get `403` on every call that sends their `X-User-Id`.
+
+## GET /api/history
+Requires `X-User-Id`. Canteen: events for its own listings. Agency: its own
+actions plus canteen/system events on listings it claimed. Admin: everything.
+```json
+{
+  "events": [
+    {"id": 5, "listing_id": 1, "actor_id": 5, "type": "claimed", "detail": null,
+     "created_at": "2026-12-27T05:10:00Z"}
+  ],
+  "claims": [
+    {"id": 7, "listing_id": 1, "agency_id": 5, "status": "active", "reason": null,
+     "created_at": "2026-12-27T05:10:00Z", "pickup_code": "4821"}
+  ]
+}
+```
+Event types: `listing_created`, `claimed`, `collected`, `missed`, `released`,
+`cancelled`, `listing_expired`, `user_approved`, `user_blocked`.
+`pickup_code` appears in `claims` only for the claiming agency.

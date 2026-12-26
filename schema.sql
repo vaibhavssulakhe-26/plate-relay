@@ -28,8 +28,12 @@ CREATE TABLE IF NOT EXISTS claims (
     agency_id  INTEGER NOT NULL REFERENCES users(id),
     status     TEXT NOT NULL DEFAULT 'active'
         CHECK (status IN ('active','collected','missed','cancelled')),
+    pickup_code TEXT NOT NULL,
+    reason     TEXT,
     created_at TEXT NOT NULL
 );
+-- At most one active claim per listing, enforced by the database.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_claim ON claims(listing_id) WHERE status = 'active';
 
 CREATE TABLE IF NOT EXISTS events (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,

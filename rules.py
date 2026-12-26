@@ -2,13 +2,28 @@ import db
 
 
 def expire_listings(conn, now=None):
-    """Mark available listings past their pickup deadline as expired."""
+    """Expire available/claimed listings past their deadline; their active claim becomes missed.
+
+    Every UPDATE re-checks the old status so a concurrent change is never overwritten.
+    """
     now = db.iso(now or db.utcnow())
     rows = conn.execute(
-        "SELECT id FROM listings WHERE status = 'available' AND pickup_deadline <= ?", (now,)
+        "SELECT id, status FROM listings WHERE status IN ('available','claimed') AND pickup_deadline <= ?",
+        (now,),
     ).fetchall()
+    n = 0
     for r in rows:
-        conn.execute("UPDATE listings SET status = 'expired' WHERE id = ?", (r["id"],))
-        db.log_event(conn, "listing_expired", listing_id=r["id"])
+        cur = conn.execute(
+            "UPDATE listings SET status = 'expired' WHERE id = ? AND status = ? AND pickup_deadline <= ?",
+            (r["id"], r["status"], now),
+        )
+        if cur.rowcount != 1:
+            continue
+        n += 1
+        if r["status"] == "claimed":
+            conn.execute(
+                "UPDATE claims SET status = 'missed' WHERE listing_id = ? AND status = 'active'", (r["id"],)
+            )
+        db.log_event(conn, "listing_expired", listing_id=r["id"], detail="was " + r["status"])
     conn.commit()
-    return len(rows)
+    return n
