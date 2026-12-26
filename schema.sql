@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS claims (
     status     TEXT NOT NULL DEFAULT 'active'
         CHECK (status IN ('active','collected','missed','cancelled')),
     pickup_code TEXT NOT NULL,
+    checklist_accepted_at TEXT,          -- UTC; when the agency accepted the claim checklist
     reason     TEXT,
     created_at TEXT NOT NULL
 );

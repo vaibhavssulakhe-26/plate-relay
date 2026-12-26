@@ -66,6 +66,8 @@ def init_db(path):
     conn.execute("UPDATE listings SET pickup_start = created_at WHERE pickup_start IS NULL")
     conn.execute("UPDATE listings SET expires_at = pickup_deadline WHERE expires_at IS NULL")
     # Zones (mock localities): users first, then listings inherit their canteen's zone.
+    if "checklist_accepted_at" not in {row["name"] for row in conn.execute("PRAGMA table_info(claims)")}:
+        conn.execute("ALTER TABLE claims ADD COLUMN checklist_accepted_at TEXT")
     if "zone" not in {row["name"] for row in conn.execute("PRAGMA table_info(users)")}:
         conn.execute("ALTER TABLE users ADD COLUMN zone TEXT")
     backfill_zones(conn)

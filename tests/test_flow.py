@@ -34,6 +34,8 @@ def make(client, h=2, uid=CANTEEN):
 
 
 def act(client, lid, action, uid, **body):
+    if action == "claim":
+        body.setdefault("checklist_accepted", True)  # claiming now requires the agency checklist
     return client.post(f"/api/listings/{lid}/{action}", headers={"X-User-Id": str(uid)}, json=body)
 
 

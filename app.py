@@ -729,22 +729,37 @@ def create_app(db_path=None, samples=None):
         c.commit()
         return cl.lastrowid, code, listing_json(row, now_dt=now_dt)
 
+    def agency_verified(uid):
+        """Agency is approved, not blocked, and its profile has been verified by an admin."""
+        return conn().execute(
+            "SELECT 1 FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = ? AND u.role = 'agency' "
+            "AND u.approved = 1 AND u.blocked = 0 AND p.status = 'verified'", (uid,)).fetchone() is not None
+
     @app.post("/api/listings/<int:lid>/claim")
     def claim_listing(lid):
         user = current_user()
-        if user["role"] != "agency" or not user["approved"]:
-            raise ApiError(403, "Only approved agencies can claim")
+        if user["role"] != "agency" or not agency_verified(user["id"]):
+            raise ApiError(403, "Only verified, unblocked agencies can claim")
         data = body_dict()
+        if data.get("checklist_accepted") is not True:
+            raise ApiError(400, "Validation failed", {"checklist_accepted": (
+                "must be true: confirm you will check the food and keep it safely during transport")})
         expected_version = data.get("expected_version")
         if expected_version is not None:
             if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
                 raise ApiError(400, "Validation failed", {"expected_version": "must be a positive integer"})
+        c = conn()
         claim_id, code, listing = execute_atomic_claim(
-            conn(), lid, user, expected_version=expected_version
+            c, lid, user, expected_version=expected_version
         )
+        # Record the agency's checklist acceptance on its new claim (shared clock time).
+        accepted_at = db.iso(db.utcnow(c))
+        c.execute("UPDATE claims SET checklist_accepted_at = ? WHERE id = ?", (accepted_at, claim_id))
+        c.commit()
         return jsonify(
             claim_id=claim_id,
             pickup_code=code,
+            checklist_accepted_at=accepted_at,
             lock_version=listing["lock_version"],
             listing=listing,
         ), 201
@@ -838,6 +853,8 @@ def create_app(db_path=None, samples=None):
             raise ApiError(409, "Listing is not claimed")
         if listing["pickup_start"] and db.iso(db.utcnow()) < listing["pickup_start"]:
             raise ApiError(409, "Pickup window has not opened yet (opens %s)" % listing["pickup_start"])
+        if not agency_verified(claim["agency_id"]):
+            raise ApiError(409, "The claiming agency is no longer verified or is blocked; pickup cannot be confirmed")
         if not hmac.compare_digest(code, claim["pickup_code"]):
             raise ApiError(403, "Wrong pickup code")
         c = conn()

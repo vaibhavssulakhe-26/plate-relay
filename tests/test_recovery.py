@@ -163,6 +163,8 @@ def test_max_relist_count_enforced(env):
     conn = db.connect(env[2])
     conn.execute("INSERT INTO users (name, role, approved, blocked) VALUES ('Third Agency', 'agency', 1, 0)")
     ag3 = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+    import seed
+    seed.seed_profiles(conn)  # claiming now needs a verified agency profile
     conn.commit()
     conn.close()
 
@@ -173,6 +175,8 @@ def test_max_relist_count_enforced(env):
     conn = db.connect(env[2])
     conn.execute("INSERT INTO users (name, role, approved, blocked) VALUES ('Fourth Agency', 'agency', 1, 0)")
     ag4 = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+    import seed
+    seed.seed_profiles(conn)  # claiming now needs a verified agency profile
     conn.commit()
     conn.close()
     act(c, lid, "claim", ag4)
