@@ -1,4 +1,6 @@
 import json
+import base64
+import binascii
 import hmac
 import os
 import secrets
@@ -44,8 +46,35 @@ SAFETY_CHECKLIST = (
 )
 
 
+MAX_PHOTO_BYTES = 200 * 1024
+MAX_REQUEST_BYTES = 300 * 1024  # 200 KB photo as base64 (~273 KB) plus the other fields
+PHOTO_TYPES = {"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG\r\n\x1a\n"}
+
+
+def parse_photo(value):
+    """Return (mime, bytes) from a base64 JPEG/PNG data URL, or raise ValueError(reason)."""
+    if not isinstance(value, str) or not value.startswith("data:") or ";base64," not in value:
+        raise ValueError("must be a base64 data URL (data:image/jpeg;base64,... or image/png)")
+    head, b64 = value[5:].split(";base64,", 1)
+    mime = head.lower()
+    if mime not in PHOTO_TYPES:
+        raise ValueError("only JPEG and PNG are allowed")
+    if len(b64) > (MAX_PHOTO_BYTES + 2) // 3 * 4:
+        raise ValueError("photo is larger than 200 KB")
+    try:
+        raw = base64.b64decode(b64, validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError("invalid base64")
+    if not raw or len(raw) > MAX_PHOTO_BYTES:
+        raise ValueError("photo must be between 1 byte and 200 KB")
+    if not raw.startswith(PHOTO_TYPES[mime]):
+        raise ValueError("file content does not match a %s image" % mime.split("/")[1].upper())
+    return mime, raw
+
+
 def create_app(db_path=None, samples=None):
     app = Flask(__name__, static_folder="static", static_url_path="/static")
+    app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_BYTES
     path = db_path or os.environ.get("PLATERELAY_DB", "platerelay.db")
     db.init_db(path)
     seed_mod.seed(path)
@@ -75,6 +104,10 @@ def create_app(db_path=None, samples=None):
     @app.errorhandler(404)
     def not_found(_e):
         return jsonify(error="Not found"), 404
+
+    @app.errorhandler(413)
+    def too_large(_e):
+        return jsonify(error="Request too large (max %d KB)" % (MAX_REQUEST_BYTES // 1024)), 413
 
     @app.errorhandler(405)
     def bad_method(_e):
@@ -108,6 +141,10 @@ def create_app(db_path=None, samples=None):
             "pickup_deadline": r["pickup_deadline"], "location": r["location"],
             "status": r["status"], "created_at": r["created_at"],
             "checklist_accepted": bool(r["checklist_accepted"]),
+            "category": r["category"],
+            "pickup_start": r["pickup_start"] or r["created_at"],
+            "expires_at": r["expires_at"] or r["pickup_deadline"],
+            "photo_url": "/api/listings/%d/photo" % r["id"] if r["has_photo"] else None,
         }
 
     LISTING_SELECT = ("SELECT l.*, u.name AS canteen_name FROM listings l "
@@ -180,33 +217,71 @@ def create_app(db_path=None, samples=None):
         if data.get("checklist_accepted") is not True:
             errors["checklist_accepted"] = ("must be true: confirm the food was stored safely "
                                             "and allergens are listed")
+        category = data.get("category", "cooked")
+        if category not in ("cooked", "uncooked"):
+            errors["category"] = "must be 'cooked' or 'uncooked'"
+        now = db.utcnow()
         prepared = parse_time(data.get("prepared_at"))
         deadline = parse_time(data.get("pickup_deadline"))
         if prepared is None:
             errors["prepared_at"] = "must be ISO 8601 with a UTC offset"
         if deadline is None:
             errors["pickup_deadline"] = "must be ISO 8601 with a UTC offset"
+        start, expires = now, deadline  # defaults: window opens now, hard expiry = window end
+        if data.get("pickup_start") is not None:
+            start = parse_time(data["pickup_start"])
+            if start is None:
+                errors["pickup_start"] = "must be ISO 8601 with a UTC offset"
+        if data.get("expires_at") is not None:
+            expires = parse_time(data["expires_at"])
+            if expires is None:
+                errors["expires_at"] = "must be ISO 8601 with a UTC offset"
         if prepared and deadline:
             if deadline <= prepared:
                 errors["pickup_deadline"] = "must be after prepared_at"
-            elif deadline <= db.utcnow():
+            elif deadline <= now:
                 errors["pickup_deadline"] = "must be in the future"
+            if start and start >= deadline:
+                errors["pickup_start"] = "must be before pickup_deadline"
+            if expires and expires < deadline:
+                errors["expires_at"] = "must not be before pickup_deadline"
+        photo = None
+        if data.get("photo") is not None:
+            try:
+                photo = parse_photo(data["photo"])
+            except ValueError as e:
+                errors["photo"] = str(e)
         if errors:
             raise ApiError(400, "Validation failed", errors)
 
         c = conn()
         cur = c.execute(
             "INSERT INTO listings (canteen_id, food_name, quantity, diet, allergens, prepared_at,"
-            " pickup_deadline, location, checklist_accepted, status, created_at)"
-            " VALUES (?,?,?,?,?,?,?,?, 1, 'available', ?)",
+            " pickup_deadline, location, checklist_accepted, status, created_at, category, pickup_start,"
+            " expires_at, has_photo) VALUES (?,?,?,?,?,?,?,?, 1, 'available', ?, ?, ?, ?, ?)",
             (user["id"], data["food_name"].strip(), str(data["quantity"]).strip(), diet,
              json.dumps([a.strip() for a in allergens]), db.iso(prepared), db.iso(deadline),
-             data["location"].strip(), db.iso(db.utcnow())),
+             data["location"].strip(), db.iso(now), category, db.iso(start), db.iso(expires),
+             1 if photo else 0),
         )
+        if photo:
+            c.execute("INSERT INTO listing_photos (listing_id, mime, data) VALUES (?,?,?)",
+                      (cur.lastrowid, photo[0], photo[1]))
         db.log_event(c, "listing_created", listing_id=cur.lastrowid, actor_id=user["id"])
         c.commit()
         row = c.execute(LISTING_SELECT + "WHERE l.id = ?", (cur.lastrowid,)).fetchone()
         return jsonify(listing_json(row)), 201
+
+    @app.get("/api/listings/<int:lid>/photo")
+    def listing_photo(lid):
+        # Public on purpose: <img> tags cannot send the X-User-Id header.
+        row = conn().execute("SELECT mime, data FROM listing_photos WHERE listing_id = ?", (lid,)).fetchone()
+        if row is None:
+            raise ApiError(404, "No photo")
+        resp = app.response_class(row["data"], mimetype=row["mime"])
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["Cache-Control"] = "public, max-age=3600"
+        return resp
 
     @app.get("/api/listings")
     def list_listings():
@@ -294,6 +369,8 @@ def create_app(db_path=None, samples=None):
         claim = active_claim(lid)
         if listing["status"] != "claimed" or claim is None:
             raise ApiError(409, "Listing is not claimed")
+        if listing["pickup_start"] and db.iso(db.utcnow()) < listing["pickup_start"]:
+            raise ApiError(409, "Pickup window has not opened yet (opens %s)" % listing["pickup_start"])
         if not hmac.compare_digest(code, claim["pickup_code"]):
             raise ApiError(403, "Wrong pickup code")
         c = conn()

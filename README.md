@@ -63,6 +63,14 @@ Open http://127.0.0.1:8000/ (gunicorn) or http://127.0.0.1:5000/ (dev server) fo
 dashboard. Set `PLATERELAY_DB` to change the SQLite file (default `platerelay.db`).
 API reference: [docs/API.md](docs/API.md). The frontend lives in `static/`.
 
+## Pickup windows and photos
+Listings have a `category` (`cooked` or `uncooked`), a pickup window
+(`pickup_start` to `pickup_deadline`) and a hard `expires_at` (never before the
+window end). Pickup cannot be confirmed before the window opens, and listings
+expire at `pickup_deadline`. An optional photo (JPEG or PNG data URL, at most
+200 KB, signature checked) is stored in SQLite and served at
+`GET /api/listings/<id>/photo`. Older databases are migrated in place on start.
+
 ## Verification profiles
 Canteens and agencies keep a profile (organisation name, FSSAI or NGO
 registration number, contact person, address). Verification is a **manual admin

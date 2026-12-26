@@ -25,8 +25,19 @@ def init_db(path):
     conn.executescript(SCHEMA.read_text())
     # Light migration for databases created before checklist_accepted existed.
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(listings)")}
-    if "checklist_accepted" not in columns:
-        conn.execute("ALTER TABLE listings ADD COLUMN checklist_accepted INTEGER NOT NULL DEFAULT 0")
+    added = {
+        "checklist_accepted": "INTEGER NOT NULL DEFAULT 0",
+        "category": "TEXT NOT NULL DEFAULT 'cooked' CHECK (category IN ('cooked','uncooked'))",
+        "pickup_start": "TEXT",
+        "expires_at": "TEXT",
+        "has_photo": "INTEGER NOT NULL DEFAULT 0",
+    }
+    for name, ddl in added.items():
+        if name not in columns:
+            conn.execute(f"ALTER TABLE listings ADD COLUMN {name} {ddl}")
+    # Old rows: window opened when posted, hard expiry equals the deadline.
+    conn.execute("UPDATE listings SET pickup_start = created_at WHERE pickup_start IS NULL")
+    conn.execute("UPDATE listings SET expires_at = pickup_deadline WHERE expires_at IS NULL")
     conn.commit()
     conn.close()
 

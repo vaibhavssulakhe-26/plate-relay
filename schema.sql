@@ -16,6 +16,10 @@ CREATE TABLE IF NOT EXISTS listings (
     prepared_at     TEXT NOT NULL,                -- UTC ISO 8601
     pickup_deadline TEXT NOT NULL,                -- UTC ISO 8601
     location        TEXT NOT NULL,
+    category        TEXT NOT NULL DEFAULT 'cooked' CHECK (category IN ('cooked','uncooked')),
+    pickup_start    TEXT,                           -- UTC; start of the pickup window
+    expires_at      TEXT,                           -- UTC hard expiry, >= pickup_deadline
+    has_photo       INTEGER NOT NULL DEFAULT 0,
     checklist_accepted INTEGER NOT NULL DEFAULT 0,  -- canteen confirmed safe storage + allergens listed
     status          TEXT NOT NULL DEFAULT 'available'
         CHECK (status IN ('available','claimed','collected','expired','cancelled')),
@@ -56,4 +60,11 @@ CREATE TABLE IF NOT EXISTS profiles (
     status              TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','verified','rejected')),
     rejection_reason    TEXT,
     updated_at          TEXT NOT NULL
+);
+
+-- Optional listing photo (JPEG/PNG, validated, max 200 KB) kept out of the listings row.
+CREATE TABLE IF NOT EXISTS listing_photos (
+    listing_id INTEGER PRIMARY KEY REFERENCES listings(id),
+    mime       TEXT NOT NULL CHECK (mime IN ('image/jpeg','image/png')),
+    data       BLOB NOT NULL
 );

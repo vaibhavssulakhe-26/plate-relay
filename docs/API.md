@@ -79,7 +79,16 @@ Request:
 ```
 - `diet`: `"veg"` or `"non-veg"`. `allergens`: list of strings (optional, default `[]`).
 - `checklist_accepted` must be exactly `true`: the canteen confirms the food was stored safely and allergens are listed. It is stored and returned on every listing.
-- `pickup_deadline` must be in the future and after `prepared_at`.
+- `pickup_deadline` is the **end of the pickup window**. It must be in the future and after `prepared_at`.
+- Optional time-window fields (all ISO 8601 with offset, returned in UTC):
+  - `category`: `"cooked"` (default) or `"uncooked"`.
+  - `pickup_start`: when pickup opens; default now. Must be before `pickup_deadline`.
+  - `expires_at`: hard expiry; default `pickup_deadline`. Must not be before `pickup_deadline`.
+  Listings still expire at `pickup_deadline` (which is never after `expires_at`), so nothing is offered after the window or the hard expiry. Requests without these fields work as before.
+- Optional `photo`: a base64 data URL, `data:image/jpeg;base64,...` or `data:image/png;base64,...`.
+  JPEG/PNG only; the file's signature must match the type; at most 200 KB decoded.
+  The whole request body is capped at 300 KB (`413 {"error": ...}` above that).
+  Bad photos give `400` with `fields.photo`.
 
 `201`:
 ```json
@@ -89,7 +98,9 @@ Request:
   "allergens": ["nuts", "dairy"],
   "prepared_at": "2026-12-27T06:30:00Z", "pickup_deadline": "2026-12-27T09:30:00Z",
   "location": "Central Canteen, Gate 2", "status": "available",
-  "created_at": "2026-12-27T05:00:00Z", "checklist_accepted": true
+  "created_at": "2026-12-27T05:00:00Z", "checklist_accepted": true,
+  "category": "cooked", "pickup_start": "2026-12-27T05:00:00Z",
+  "expires_at": "2026-12-27T09:30:00Z", "photo_url": "/api/listings/1/photo"
 }
 ```
 `400`:
@@ -97,6 +108,11 @@ Request:
 {"error": "Validation failed", "fields": {"diet": "must be 'veg' or 'non-veg'"}}
 ```
 `403`: `{"error": "Only canteens can create listings"}` · `401`: `{"error": "Missing X-User-Id header"}`
+
+## GET /api/listings/{id}/photo
+Public (no header, so it works in an `<img src>`). Returns the stored image bytes with
+`Content-Type: image/jpeg` or `image/png`; `404` if the listing has no photo.
+Listing JSON only ever carries `photo_url` (this path, or `null`), never the image data.
 
 ## GET /api/listings
 No header needed. Returns only `available` listings, earliest `pickup_deadline`
@@ -127,7 +143,7 @@ previously missed the listing.
 
 ## POST /api/listings/{id}/pickup
 Owning canteen only. Body: `{"code": "4821"}` -> `200 {"id": 1, "status": "collected"}`.
-`400` if code is not 4 digits, `403` if wrong code or not the owner.
+`400` if code is not 4 digits, `403` if wrong code or not the owner, `409` if the listing is not claimed or the pickup window has not opened (`now < pickup_start`).
 
 ## POST /api/listings/{id}/missed
 Owning canteen only, listing must be `claimed`. Body: none.
