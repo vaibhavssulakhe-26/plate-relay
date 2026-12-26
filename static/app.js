@@ -307,9 +307,8 @@ async function loadClock() {
 }
 
 async function refreshAllViews() {
-  await Promise.all([loadListings(), loadStats(), loadEnforcementSummary(), loadMyListings(), loadHistory(), loadAuditAndReceipts(), loadRecovery()]);
+await Promise.all([loadZones(), loadListings(), loadStats(), loadEnforcementSummary(), loadMyListings(), loadHistory(), loadAuditAndReceipts(), loadRecovery(), loadDemands()]);
 }
-
 async function advanceClock(delta) {
   try {
     const res = await api("/api/clock/advance", {
@@ -382,7 +381,8 @@ async function loadUsers() {
 }
 
 async function loadListings() {
-  listings = await api("/api/listings");
+  const q = typeof getZoneQueryParams === "function" ? getZoneQueryParams() : "";
+  listings = await api(`/api/listings${q}`);
   renderListings();
 }
 
@@ -1586,3 +1586,111 @@ if (loadDemoScenariosBtn) loadDemoScenariosBtn.onclick = loadDemoScenarios;
   await Promise.all([refreshAllViews(), loadProfile(), loadAdminProfiles()]);
   startCountdownTick();
 })();
+// --- Mock Localities & Agency Demands ---
+let zonesCache = null;
+
+async function loadZones() {
+  if (zonesCache) return zonesCache;
+  const data = await api("/api/zones");
+  zonesCache = data;
+
+  const noticeEl = document.getElementById("zoneMockNotice");
+  if (noticeEl) noticeEl.textContent = data.notice || "Mock localities for demonstration only.";
+
+  const fillSelect = (id, includeAll) => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    sel.innerHTML = includeAll ? `<option value="">All localities (mock)</option>` : "";
+    for (const r of data.regions || []) {
+      const group = document.createElement("optgroup");
+      group.label = r.name;
+      for (const z of r.zones || []) {
+        const opt = document.createElement("option");
+        opt.value = z.id;
+        opt.textContent = z.name;
+        group.appendChild(opt);
+      }
+      sel.appendChild(group);
+    }
+  };
+
+  fillSelect("zoneFilter", true);
+  fillSelect("demandZone", false);
+  return data;
+}
+
+function getZoneQueryParams() {
+  const zone = document.getElementById("zoneFilter")?.value || "";
+  if (!zone) return "";
+  const wider = document.getElementById("widerRegionToggle")?.checked;
+  return `?zone=${encodeURIComponent(zone)}&scope=${wider ? "region" : "local"}`;
+}
+
+async function loadDemands() {
+  const listEl = document.getElementById("demandList");
+  const formCard = document.getElementById("demandFormCard");
+  if (formCard) {
+    formCard.hidden = typeof currentUser === "undefined" || currentUser?.role !== "agency";
+  }
+  if (!listEl) return;
+
+  try {
+    const q = getZoneQueryParams();
+    const rows = await api(`/api/demand${q}`);
+    if (!rows.length) {
+      listEl.innerHTML = `<p class="muted">No open demand requests in this view.</p>`;
+      return;
+    }
+    listEl.innerHTML = rows.map(d => `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <strong>${escapeHtml(d.agency_name)} — ${d.quantity} ${escapeHtml(d.unit)} (${escapeHtml(d.diet)})</strong>
+          <span class="muted">${escapeHtml(d.zone)} · ${escapeHtml(d.region)} (mock)</span>
+        </div>
+        <div class="muted" style="margin-top:4px;">Needed by: ${new Date(d.needed_by).toLocaleString()}</div>
+        ${typeof currentUser !== "undefined" && currentUser?.role === "agency" && d.agency_id === currentUser.id
+          ? `<button class="btn secondary" style="margin-top:8px;" onclick="closeDemand(${d.id})">Close</button>`
+          : ""}
+      </div>
+    `).join("");
+  } catch (err) {
+    listEl.innerHTML = `<p class="muted">Could not load demands.</p>`;
+  }
+}
+
+async function closeDemand(id) {
+  await api(`/api/demand/${id}/close`, { method: "POST" });
+  await loadDemands();
+}
+
+document.getElementById("zoneFilter")?.addEventListener("change", () => {
+  loadListings();
+  loadDemands();
+});
+
+document.getElementById("widerRegionToggle")?.addEventListener("change", () => {
+  loadListings();
+  loadDemands();
+});
+
+document.getElementById("demandForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById("demandFormMsg");
+  try {
+    await api("/api/demand", {
+      method: "POST",
+      body: JSON.stringify({
+        quantity: parseInt(document.getElementById("demandQty").value, 10),
+        unit: document.getElementById("demandUnit").value.trim(),
+        diet: document.getElementById("demandDiet").value,
+        zone: document.getElementById("demandZone").value,
+        needed_by: new Date(document.getElementById("demandNeededBy").value).toISOString(),
+      }),
+    });
+    e.target.reset();
+    if (msg) msg.textContent = "Demand posted.";
+    await loadDemands();
+  } catch (err) {
+    if (msg) msg.textContent = err.message || "Could not post demand.";
+  }
+});

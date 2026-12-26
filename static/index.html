@@ -63,7 +63,8 @@
     <button class="tab" data-tab="auditTab" id="auditTabBtn">Audit Trail & Receipts</button>
     <button class="tab" data-tab="profileTab" id="profileTabBtn">Profile</button>
     <button class="tab" data-tab="adminTab" id="adminTabBtn">Admin Panel</button>
-  </nav>
+    <button class="tab" data-tab="demandsTab" id="demandsTabBtn">Demands</button>
+</nav>
 
   <main class="container">
     <div id="toast" class="toast hidden"></div>
@@ -88,6 +89,19 @@
           <p class="muted">Sorted earliest pickup deadline first. Expired listings are automatically removed by the server.</p>
         </div>
         <button id="refreshBtn" class="btn secondary">Refresh</button>
+      </div>
+      <div class="zone-filter-bar" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0;">
+        <label>
+          Locality <span class="muted">(mock data)</span>:
+          <select id="zoneFilter">
+            <option value="">All localities (mock)</option>
+          </select>
+        </label>
+        <label style="display:flex;gap:6px;align-items:center;">
+          <input type="checkbox" id="widerRegionToggle" />
+          Show wider region
+        </label>
+        <span id="zoneMockNotice" class="muted" style="font-size:0.85em;"></span>
       </div>
       <div id="statsLine" class="stats-line"></div>
       <div id="enforcementLine" class="enforcement-line hidden"></div>
@@ -299,6 +313,39 @@
         <button id="refreshProfilesBtn" class="btn secondary">Refresh Queue</button>
       </div>
       <div id="adminProfilesList" class="stack"></div>
+    </section>
+    <section id="demandsTab" class="tab-panel">
+      <div class="card" id="demandFormCard">
+        <h2>Post a Demand Request</h2>
+        <p class="muted">Agencies post what they need. Localities are mock data for demonstration only; no auto-matching.</p>
+        <form id="demandForm" class="stack">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
+            <label>Quantity <input type="number" id="demandQty" min="1" step="1" required /></label>
+            <label>Unit <input type="text" id="demandUnit" maxlength="40" placeholder="plates" required /></label>
+            <label>Diet
+              <select id="demandDiet">
+                <option value="veg">Veg</option>
+                <option value="non-veg">Non-veg</option>
+                <option value="any">Any</option>
+              </select>
+            </label>
+            <label>Locality (mock data)
+              <select id="demandZone"></select>
+            </label>
+            <label>Needed by <input type="datetime-local" id="demandNeededBy" required /></label>
+          </div>
+          <div>
+            <button type="submit" class="btn primary">Post Demand</button>
+            <span id="demandFormMsg" class="muted" style="margin-left:8px;"></span>
+          </div>
+        </form>
+      </div>
+
+      <div class="card" style="margin-top:16px;">
+        <h2>Open Demand Requests</h2>
+        <p class="muted">Filtered by the Locality selector on Live Listings. Canteens read these and decide what to post.</p>
+        <div id="demandList" class="stack"></div>
+      </div>
     </section>
   </main>
 
