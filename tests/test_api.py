@@ -22,7 +22,8 @@ def hours(h):
 def payload(**kw):
     p = {"food_name": "Rice", "quantity": "10 plates", "diet": "veg",
          "allergens": ["nuts"], "prepared_at": hours(-1),
-         "pickup_deadline": hours(2), "location": "Gate 1"}
+         "pickup_deadline": hours(2), "location": "Gate 1",
+         "checklist_accepted": True}
     p.update(kw)
     return p
 

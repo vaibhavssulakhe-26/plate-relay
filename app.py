@@ -30,11 +30,29 @@ def parse_time(value):
     return dt.astimezone(timezone.utc)
 
 
-def create_app(db_path=None):
+SAFETY_CHECKLIST = (
+    {"id": "temperature", "label": "Safe storage temperature",
+     "detail": "Held at or below 4 °C in a fridge, or at or above 63 °C while hot holding, until pickup."},
+    {"id": "handling", "label": "Clean handling and packaging",
+     "detail": "Packed in clean, covered containers with clean hands or gloves; no cross-contamination."},
+    {"id": "allergens", "label": "Allergens listed",
+     "detail": "All allergens are listed (or confirmed none), including cross-contact risks."},
+    {"id": "times", "label": "Accurate prepared and pickup times",
+     "detail": "prepared_at and pickup_deadline reflect reality and leave enough time to transport the food."},
+    {"id": "transport", "label": "Safe transport plan",
+     "detail": "A pickup plan keeps the food at a safe temperature before the deadline."},
+)
+
+
+def create_app(db_path=None, samples=None):
     app = Flask(__name__, static_folder="static", static_url_path="/static")
     path = db_path or os.environ.get("PLATERELAY_DB", "platerelay.db")
     db.init_db(path)
     seed_mod.seed(path)
+    if samples is None:
+        samples = os.environ.get("PLATERELAY_SAMPLES", "1") == "1"
+    if samples:
+        seed_mod.seed_listings(path)
 
     def conn():
         if "conn" not in g:
@@ -89,6 +107,7 @@ def create_app(db_path=None):
             "allergens": json.loads(r["allergens"]), "prepared_at": r["prepared_at"],
             "pickup_deadline": r["pickup_deadline"], "location": r["location"],
             "status": r["status"], "created_at": r["created_at"],
+            "checklist_accepted": bool(r["checklist_accepted"]),
         }
 
     LISTING_SELECT = ("SELECT l.*, u.name AS canteen_name FROM listings l "
@@ -107,6 +126,17 @@ def create_app(db_path=None):
     @app.get("/api/health")
     def health():
         return jsonify(status="ok")
+
+    NOTICE = ("PlateRelay does not certify food safety. Canteens are responsible for safe storage "
+              "and accurate allergen information; agencies should check food before distributing it.")
+
+    @app.get("/api/notice")
+    def notice():
+        return jsonify(notice=NOTICE)
+
+    @app.get("/api/safety-checklist")
+    def safety_checklist():
+        return jsonify(items=list(SAFETY_CHECKLIST), notice=NOTICE, required=True)
 
     @app.get("/api/users")
     def users():
@@ -138,6 +168,9 @@ def create_app(db_path=None):
         allergens = data.get("allergens", [])
         if not isinstance(allergens, list) or not all(isinstance(a, str) and a.strip() for a in allergens):
             errors["allergens"] = "must be a list of non-empty strings"
+        if data.get("checklist_accepted") is not True:
+            errors["checklist_accepted"] = ("must be true: confirm the food was stored safely "
+                                            "and allergens are listed")
         prepared = parse_time(data.get("prepared_at"))
         deadline = parse_time(data.get("pickup_deadline"))
         if prepared is None:
@@ -155,7 +188,8 @@ def create_app(db_path=None):
         c = conn()
         cur = c.execute(
             "INSERT INTO listings (canteen_id, food_name, quantity, diet, allergens, prepared_at,"
-            " pickup_deadline, location, status, created_at) VALUES (?,?,?,?,?,?,?,?, 'available', ?)",
+            " pickup_deadline, location, checklist_accepted, status, created_at)"
+            " VALUES (?,?,?,?,?,?,?,?, 1, 'available', ?)",
             (user["id"], data["food_name"].strip(), str(data["quantity"]).strip(), diet,
              json.dumps([a.strip() for a in allergens]), db.iso(prepared), db.iso(deadline),
              data["location"].strip(), db.iso(db.utcnow())),
@@ -310,12 +344,14 @@ def create_app(db_path=None):
         return jsonify(id=lid, status="cancelled")
 
     # ---- admin & history -------------------------------------------------
-    def admin_set(uid, column, event):
+    def admin_set(uid, column, value, event):
         user = current_user()
         if user["role"] != "admin":
             raise ApiError(403, "Admin only")
+        if column == "blocked" and value == 1 and uid == user["id"]:
+            raise ApiError(403, "Admins cannot block themselves")
         c = conn()
-        cur = c.execute(f"UPDATE users SET {column} = 1 WHERE id = ?", (uid,))  # column is a literal below
+        cur = c.execute(f"UPDATE users SET {column} = ? WHERE id = ?", (value, uid))  # column is a literal below
         if cur.rowcount != 1:
             c.rollback()
             raise ApiError(404, "User not found")
@@ -325,11 +361,35 @@ def create_app(db_path=None):
 
     @app.post("/api/users/<int:uid>/approve")
     def approve_user(uid):
-        return admin_set(uid, "approved", "user_approved")
+        return admin_set(uid, "approved", 1, "user_approved")
 
     @app.post("/api/users/<int:uid>/block")
     def block_user(uid):
-        return admin_set(uid, "blocked", "user_blocked")
+        return admin_set(uid, "blocked", 1, "user_blocked")
+
+    @app.post("/api/users/<int:uid>/unblock")
+    def unblock_user(uid):
+        return admin_set(uid, "blocked", 0, "user_unblocked")
+
+    @app.get("/api/my/listings")
+    def my_listings():
+        user = current_user()
+        c = conn()
+        if user["role"] == "agency":
+            rows = c.execute(
+                "SELECT l.*, u.name AS canteen_name, cl.id AS claim_id, cl.status AS claim_status, "
+                "cl.pickup_code AS pickup_code FROM claims cl JOIN listings l ON l.id = cl.listing_id "
+                "JOIN users u ON u.id = l.canteen_id WHERE cl.agency_id = ? ORDER BY cl.id DESC",
+                (user["id"],)).fetchall()
+            return jsonify([dict(listing_json(r), claim_id=r["claim_id"], claim_status=r["claim_status"],
+                                 pickup_code=r["pickup_code"]) for r in rows])
+        where, args = ("WHERE l.canteen_id = ? ", (user["id"],)) if user["role"] == "canteen" else ("", ())
+        rows = c.execute(
+            "SELECT l.*, u.name AS canteen_name, ag.name AS claimed_by_name FROM listings l "
+            "JOIN users u ON u.id = l.canteen_id "
+            "LEFT JOIN claims cl ON cl.listing_id = l.id AND cl.status IN ('active','collected') "
+            "LEFT JOIN users ag ON ag.id = cl.agency_id " + where + "ORDER BY l.id DESC", args).fetchall()
+        return jsonify([dict(listing_json(r), claimed_by_name=r["claimed_by_name"]) for r in rows])
 
     @app.get("/api/history")
     def history():

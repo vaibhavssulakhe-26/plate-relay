@@ -23,6 +23,10 @@ def connect(path):
 def init_db(path):
     conn = connect(path)
     conn.executescript(SCHEMA.read_text())
+    # Light migration for databases created before checklist_accepted existed.
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(listings)")}
+    if "checklist_accepted" not in columns:
+        conn.execute("ALTER TABLE listings ADD COLUMN checklist_accepted INTEGER NOT NULL DEFAULT 0")
     conn.commit()
     conn.close()
 

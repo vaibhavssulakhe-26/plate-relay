@@ -1,5 +1,7 @@
-"""Add demo users when the users table is empty."""
+"""Add demo users when the users table is empty, and sample listings when there are none."""
+import json
 import os
+from datetime import timedelta
 
 import db
 
@@ -22,8 +24,44 @@ def seed(path):
         conn.commit()
     conn.close()
 
+SAMPLES = [
+    ("Central Canteen", "Vegetable biryani", "20 plates", "veg", ["dairy"], 2, "Central Canteen, Gate 2"),
+    ("Central Canteen", "Chicken curry and rice", "15 boxes", "non-veg", [], 4, "Central Canteen, Gate 2"),
+    ("North Hostel Canteen", "Peanut chikki trays", "30 pieces", "veg", ["peanuts"], 6, "North Hostel Canteen, Gate 1"),
+]
+
+
+def seed_listings(path):
+    """Add 3 sample listings across the approved canteens if the listings table is empty."""
+    conn = db.connect(path)
+    if conn.execute("SELECT COUNT(*) FROM listings").fetchone()[0] != 0:
+        conn.close()
+        return
+    canteens = {
+        row["name"]: row["id"]
+        for row in conn.execute(
+            "SELECT id, name FROM users WHERE role='canteen' AND approved=1 AND blocked=0"
+        )
+    }
+    if not canteens:
+        conn.close()
+        return
+    now = db.utcnow()
+    for canteen_name, name, qty, diet, allergens, hrs, loc in SAMPLES:
+        canteen_id = canteens.get(canteen_name) or next(iter(canteens.values()))
+        cur = conn.execute(
+            "INSERT INTO listings (canteen_id, food_name, quantity, diet, allergens, prepared_at,"
+            " pickup_deadline, location, checklist_accepted, status, created_at)"
+            " VALUES (?,?,?,?,?,?,?,?,1,'available',?)",
+            (canteen_id, name, qty, diet, json.dumps(allergens), db.iso(now - timedelta(hours=1)),
+             db.iso(now + timedelta(hours=hrs)), loc, db.iso(now)))
+        db.log_event(conn, "listing_created", listing_id=cur.lastrowid, actor_id=canteen_id)
+    conn.commit()
+    conn.close()
+
 
 if __name__ == "__main__":
     path = os.environ.get("PLATERELAY_DB", "platerelay.db")
     db.init_db(path)
     seed(path)
+    seed_listings(path)

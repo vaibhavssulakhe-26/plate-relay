@@ -26,6 +26,32 @@ No header needed.
 ```
 Seeded demo ids: 1 admin, 2-3 approved canteens, 4 unapproved canteen, 5-6 agencies.
 
+## GET /api/notice
+No header needed. Show this next to the listings.
+```json
+{"notice": "PlateRelay does not certify food safety. Canteens are responsible for safe storage and accurate allergen information; agencies should check food before distributing it."}
+```
+
+## GET /api/safety-checklist
+No header needed. Returns the checklist a canteen must confirm before posting, plus the
+same notice. The form requires every item; `POST /api/listings` still requires
+`checklist_accepted: true`, and every listing returns that boolean.
+```json
+{
+  "required": true,
+  "items": [
+    {"id": "temperature", "label": "Safe storage temperature", "detail": "Held at or below 4 °C in a fridge, or at or above 63 °C while hot holding, until pickup."},
+    {"id": "handling", "label": "Clean handling and packaging", "detail": "Packed in clean, covered containers with clean hands or gloves; no cross-contamination."},
+    {"id": "allergens", "label": "Allergens listed", "detail": "All allergens are listed (or confirmed none), including cross-contact risks."},
+    {"id": "times", "label": "Accurate prepared and pickup times", "detail": "prepared_at and pickup_deadline reflect reality and leave enough time to transport the food."},
+    {"id": "transport", "label": "Safe transport plan", "detail": "A pickup plan keeps the food at a safe temperature before the deadline."}
+  ],
+  "notice": "PlateRelay does not certify food safety. ..."
+}
+```
+See [docs/SAFETY_CHECKLIST.md](docs/SAFETY_CHECKLIST.md) for the full checklist and
+what each item means.
+
 ## POST /api/listings
 Canteen only (approved, not blocked). Header `X-User-Id: 2`.
 
@@ -38,10 +64,12 @@ Request:
   "allergens": ["nuts", "dairy"],
   "prepared_at": "2026-12-27T12:00:00+05:30",
   "pickup_deadline": "2026-12-27T15:00:00+05:30",
-  "location": "Central Canteen, Gate 2"
+  "location": "Central Canteen, Gate 2",
+  "checklist_accepted": true
 }
 ```
 - `diet`: `"veg"` or `"non-veg"`. `allergens`: list of strings (optional, default `[]`).
+- `checklist_accepted` must be exactly `true`: the canteen confirms the food was stored safely and allergens are listed. It is stored and returned on every listing.
 - `pickup_deadline` must be in the future and after `prepared_at`.
 
 `201`:
@@ -52,7 +80,7 @@ Request:
   "allergens": ["nuts", "dairy"],
   "prepared_at": "2026-12-27T06:30:00Z", "pickup_deadline": "2026-12-27T09:30:00Z",
   "location": "Central Canteen, Gate 2", "status": "available",
-  "created_at": "2026-12-27T05:00:00Z"
+  "created_at": "2026-12-27T05:00:00Z", "checklist_accepted": true
 }
 ```
 `400`:
@@ -106,9 +134,25 @@ Releasing does not bar the agency from claiming again.
 Owning canteen only, listing must be `available` (`409` if claimed).
 `200 {"id": 1, "status": "cancelled"}`.
 
-## POST /api/users/{id}/approve  ·  POST /api/users/{id}/block
+## POST /api/users/{id}/approve  ·  /block  ·  /unblock
 Admin only, no body. `200` returns the updated user. `404` for an unknown id.
 Blocked users get `403` on every call that sends their `X-User-Id`.
+An admin cannot block themselves (`403`). `unblock` reverses `block`.
+
+## GET /api/my/listings
+Requires `X-User-Id`. Never includes another user's pickup code.
+- **Canteen:** all its own listings, any status, newest first, each with `claimed_by_name`
+  (the agency holding or that collected it, else `null`). No pickup code.
+- **Agency:** one entry per claim it made, with full listing details plus
+  `claim_id`, `claim_status` (`active`, `collected`, `missed`, `cancelled`) and its own `pickup_code`.
+- **Admin:** all listings with `claimed_by_name`; no codes.
+```json
+[
+  {"id": 1, "food_name": "Vegetable biryani", "status": "claimed",
+   "claimed_by_name": "Helping Hands NGO", "...": "..."}
+]
+```
+Agency item: `{"id": 1, "...": "...", "claim_id": 7, "claim_status": "active", "pickup_code": "4821"}`
 
 ## GET /api/history
 Requires `X-User-Id`. Canteen: events for its own listings. Agency: its own

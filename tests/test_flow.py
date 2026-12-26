@@ -27,7 +27,8 @@ def hours(h):
 def make(client, h=2, uid=CANTEEN):
     r = client.post("/api/listings", headers={"X-User-Id": str(uid)}, json={
         "food_name": "Rice", "quantity": "5", "diet": "veg", "allergens": [],
-        "prepared_at": hours(-1), "pickup_deadline": hours(h), "location": "G1"})
+        "prepared_at": hours(-1), "pickup_deadline": hours(h), "location": "G1",
+        "checklist_accepted": True})
     assert r.status_code == 201
     return r.get_json()["id"]
 

@@ -23,14 +23,34 @@ code. The owning canteen confirms collection with that code. A missed pickup
 reopens the listing (or expires it if past the deadline) and that agency cannot
 reclaim it. Agencies can release a claim with a reason; canteens can cancel
 unclaimed listings. Claimed listings past their deadline become expired and the
-claim missed. Admins approve and block users; `/api/history` is scoped per role.
+claim missed. Admins approve, block and unblock users (not themselves);
+`/api/history` and `/api/my/listings` are scoped per role. Posting a listing
+requires `checklist_accepted: true` (safe storage confirmed, allergens listed),
+and `/api/notice` states that the app does not certify food safety.
 
 Demo role switching uses the `X-User-Id` header. **This is not real
 authentication.**
 
+## Frontend
+
+Open `/` (served by the same Flask app) for the dashboard:
+
+- **My listings** — role-scoped: canteens see all their listings with the agency that
+  claimed or collected them; agencies see their claims with their own pickup code;
+  admins see everything.
+- **Available food** — live listings with a countdown and a Claim button for agencies
+  (claims go through the same API).
+- **Post a listing** — canteen form with a required 5-item safety checklist; every box
+  must be ticked before posting.
+- **Safety checklist** — the canonical items and the no-certification notice.
+
+Sample data: a fresh DB gets 3 listings across the two approved canteens (set
+`PLATERELAY_SAMPLES=0` to skip). See [docs/SAFETY_CHECKLIST.md](docs/SAFETY_CHECKLIST.md).
+
 ## Run
 ```
 # If you ran an earlier version, delete the old platerelay.db first (schema changed).
+# A fresh DB gets demo users and 3 sample listings (set PLATERELAY_SAMPLES=0 to skip).
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python seed.py                 # optional; the app also seeds an empty DB
@@ -38,7 +58,9 @@ python3 -m venv .venv
 # or: .venv/bin/python app.py            # dev server on :5000
 .venv/bin/python -m pytest               # tests
 ```
-Set `PLATERELAY_DB` to change the SQLite file (default `platerelay.db`).
+
+Open http://127.0.0.1:8000/ (gunicorn) or http://127.0.0.1:5000/ (dev server) for the
+dashboard. Set `PLATERELAY_DB` to change the SQLite file (default `platerelay.db`).
 API reference: [docs/API.md](docs/API.md). The frontend lives in `static/`.
 
 ## AI assistance
