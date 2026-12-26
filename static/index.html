@@ -1,6 +1,118 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PlateRelay</title></head>
-<body><h1>PlateRelay</h1><p>Placeholder. Frontend coming soon.</p></body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PlateRelay</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">🍲</span>
+      <span>PlateRelay</span>
+      <span class="tag">canteen surplus rescue</span>
+    </div>
+    <div class="identity">
+      <label for="user-select">Demo user</label>
+      <select id="user-select"></select>
+    </div>
+    <button id="refresh" class="ghost" type="button">Refresh</button>
+  </header>
+
+  <div id="notice" class="notice" hidden></div>
+
+  <nav class="tabs" aria-label="Views">
+    <button type="button" class="tab active" data-view="mine" role="tab" aria-selected="true">My listings</button>
+    <button type="button" class="tab" data-view="food" role="tab" aria-selected="false">Available food</button>
+    <button type="button" class="tab" data-view="post" role="tab" aria-selected="false">Post a listing</button>
+    <button type="button" class="tab" data-view="checklist" role="tab" aria-selected="false">Safety checklist</button>
+  </nav>
+
+  <main>
+    <section id="view-mine" class="view active" role="tabpanel" aria-labelledby="mine-title">
+      <div class="view-head">
+        <h1 id="mine-title">My listings</h1>
+        <p id="mine-sub"></p>
+      </div>
+      <div id="mine-status" class="status" role="status"></div>
+      <div id="mine-list" class="cards"></div>
+    </section>
+
+    <section id="view-food" class="view" role="tabpanel" aria-labelledby="food-title">
+      <div class="view-head">
+        <h1 id="food-title">Available food</h1>
+        <p>Live listings, earliest pickup deadline first.</p>
+      </div>
+      <div id="food-status" class="status" role="status"></div>
+      <div id="food-list" class="cards"></div>
+    </section>
+
+    <section id="view-post" class="view" role="tabpanel" aria-labelledby="post-title">
+      <div class="view-head">
+        <h1 id="post-title">Post a listing</h1>
+        <p>Canteens only. Complete the safety checklist before you can post.</p>
+      </div>
+      <div id="post-status" class="status" role="status"></div>
+      <form id="post-form" class="form" hidden novalidate>
+        <div class="grid two">
+          <label class="field"><span>Food name</span>
+            <input name="food_name" required maxlength="120" autocomplete="off">
+          </label>
+          <label class="field"><span>Quantity</span>
+            <input name="quantity" required maxlength="80" placeholder="e.g. 20 plates" autocomplete="off">
+          </label>
+          <label class="field"><span>Diet</span>
+            <select name="diet" required>
+              <option value="veg">veg</option>
+              <option value="non-veg">non-veg</option>
+            </select>
+          </label>
+          <label class="field"><span>Allergens <small>(comma separated, leave empty if none)</small></span>
+            <input name="allergens" autocomplete="off" placeholder="dairy, peanuts">
+          </label>
+          <label class="field"><span>Prepared at</span>
+            <input name="prepared_at" type="datetime-local" required>
+          </label>
+          <label class="field"><span>Pickup deadline</span>
+            <input name="pickup_deadline" type="datetime-local" required>
+          </label>
+          <label class="field span-all"><span>Location</span>
+            <input name="location" required maxlength="160" placeholder="e.g. Central Canteen, Gate 2" autocomplete="off">
+          </label>
+        </div>
+
+        <fieldset class="checklist-fieldset">
+          <legend>Safety checklist</legend>
+          <p class="hint">Tick every item. The listing can only be posted when all of them are checked.</p>
+          <div id="checklist-items" class="checklist-items"></div>
+          <p id="checklist-hint" class="hint"></p>
+        </fieldset>
+
+        <div class="form-actions">
+          <button id="submit-listing" class="primary" type="submit" disabled>Post listing</button>
+          <span id="post-error" class="error" role="alert"></span>
+        </div>
+      </form>
+    </section>
+
+    <section id="view-checklist" class="view" role="tabpanel" aria-labelledby="checklist-title">
+      <div class="view-head">
+        <h1 id="checklist-title">Safety checklist</h1>
+        <p>What a canteen confirms before listing surplus food.</p>
+      </div>
+      <div id="checklist-status" class="status" role="status"></div>
+      <div id="checklist-list" class="checklist"></div>
+      <div id="checklist-notice" class="notice"></div>
+    </section>
+  </main>
+
+  <footer>
+    <p>PlateRelay does not certify food safety. Canteens are responsible for safe storage and accurate allergen
+      information; agencies should check food before distributing it.</p>
+    <p class="muted">Demo only: identity is selected from the user list, so this is not real authentication.</p>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
 </html>

@@ -1,0 +1,42 @@
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from app import create_app  # noqa: E402
+
+
+@pytest.fixture
+def client(tmp_path):
+    return create_app(str(tmp_path / "s.db")).test_client()
+
+
+def test_index_serves_frontend(tmp_path):
+    client = create_app(str(tmp_path / "s.db")).test_client()
+    response = client.get("/")
+    assert response.status_code == 200
+    text = response.get_data(as_text=True)
+    for marker in ("My listings", "Available food", "Post a listing", "Safety checklist"):
+        assert marker in text
+    assert "/static/app.js" in text
+    assert "/static/styles.css" in text
+
+
+def test_static_assets_are_served(client):
+    assert client.get("/static/styles.css").status_code == 200
+    js = client.get("/static/app.js").get_data(as_text=True)
+    assert "/api/my/listings" in js
+    assert "/api/listings/" in js
+    assert "checklist_accepted" in js
+
+
+def test_safety_checklist_api(client):
+    data = client.get("/api/safety-checklist").get_json()
+    assert data["required"] is True
+    assert len(data["items"]) == 5
+    assert {item["id"] for item in data["items"]} == {
+        "temperature", "handling", "allergens", "times", "transport",
+    }
+    assert all(item["label"] and item["detail"] for item in data["items"])
+    assert "does not certify food safety" in data["notice"]
