@@ -575,12 +575,13 @@ document.getElementById("cancelClaimModal").onclick = () => {
 
 document.getElementById("confirmClaimBtn").onclick = async () => {
   try {
-    const body = pendingClaimExpectedVersion != null
-      ? JSON.stringify({ expected_version: pendingClaimExpectedVersion })
-      : undefined;
+    const payload = {
+      checklist_accepted: true,
+      ...(pendingClaimExpectedVersion != null ? { expected_version: pendingClaimExpectedVersion } : {}),
+    };
     const res = await api(`/api/listings/${pendingClaimListingId}/claim`, {
       method: "POST",
-      ...(body ? { body } : {}),
+      body: JSON.stringify(payload),
     });
     document.getElementById("claimModal").classList.add("hidden");
     showToast(`Claimed! Pickup code: ${res.pickup_code}`);
