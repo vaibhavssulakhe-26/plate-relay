@@ -17,7 +17,8 @@ def test_index_serves_frontend(tmp_path):
     response = client.get("/")
     assert response.status_code == 200
     text = response.get_data(as_text=True)
-    for marker in ("My listings", "Available food", "Post a listing", "Safety checklist"):
+    for marker in ("My Listings", "Available Surplus Food", "Post Surplus", "Safety checklist",
+                   "History & Claims", "Admin Panel"):
         assert marker in text
     assert "/static/app.js" in text
     assert "/static/styles.css" in text

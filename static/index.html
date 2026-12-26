@@ -1,118 +1,192 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PlateRelay</title>
-  <link rel="stylesheet" href="/static/styles.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PlateRelay — Canteen Surplus Food Rescue</title>
+  <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
+  <div class="safety-banner">
+    <strong>Food-Safety Notice:</strong> PlateRelay coordinates pickup windows and handovers only.
+    It <strong>does not certify food safety</strong>. Always follow local food-safety guidelines and verify condition at pickup.
+  </div>
+
   <header class="topbar">
     <div class="brand">
-      <span class="logo" aria-hidden="true">🍲</span>
-      <span>PlateRelay</span>
-      <span class="tag">canteen surplus rescue</span>
+      <h1>PlateRelay</h1>
+      <span class="subtitle">Canteen Surplus Rescue</span>
     </div>
-    <div class="identity">
-      <label for="user-select">Demo user</label>
-      <select id="user-select"></select>
+
+    <div class="role-switcher">
+      <label for="userSelect">Acting as (<code>X-User-Id</code>):</label>
+      <select id="userSelect">
+        <option value="">Loading users...</option>
+      </select>
+      <span id="userBadge" class="badge"></span>
     </div>
-    <button id="refresh" class="ghost" type="button">Refresh</button>
   </header>
 
-  <div id="notice" class="notice" hidden></div>
-
-  <nav class="tabs" aria-label="Views">
-    <button type="button" class="tab active" data-view="mine" role="tab" aria-selected="true">My listings</button>
-    <button type="button" class="tab" data-view="food" role="tab" aria-selected="false">Available food</button>
-    <button type="button" class="tab" data-view="post" role="tab" aria-selected="false">Post a listing</button>
-    <button type="button" class="tab" data-view="checklist" role="tab" aria-selected="false">Safety checklist</button>
+  <nav class="tabs">
+    <button class="tab" data-tab="myListingsTab">My Listings</button>
+    <button class="tab active" data-tab="listingsTab">Live Listings</button>
+    <button class="tab" data-tab="postTab" id="postTabBtn">Post Surplus</button>
+    <button class="tab" data-tab="historyTab">History & Claims</button>
+    <button class="tab" data-tab="adminTab" id="adminTabBtn">Admin Panel</button>
   </nav>
 
-  <main>
-    <section id="view-mine" class="view active" role="tabpanel" aria-labelledby="mine-title">
-      <div class="view-head">
-        <h1 id="mine-title">My listings</h1>
-        <p id="mine-sub"></p>
-      </div>
-      <div id="mine-status" class="status" role="status"></div>
-      <div id="mine-list" class="cards"></div>
-    </section>
+  <main class="container">
+    <div id="toast" class="toast hidden"></div>
 
-    <section id="view-food" class="view" role="tabpanel" aria-labelledby="food-title">
-      <div class="view-head">
-        <h1 id="food-title">Available food</h1>
-        <p>Live listings, earliest pickup deadline first.</p>
-      </div>
-      <div id="food-status" class="status" role="status"></div>
-      <div id="food-list" class="cards"></div>
-    </section>
-
-    <section id="view-post" class="view" role="tabpanel" aria-labelledby="post-title">
-      <div class="view-head">
-        <h1 id="post-title">Post a listing</h1>
-        <p>Canteens only. Complete the safety checklist before you can post.</p>
-      </div>
-      <div id="post-status" class="status" role="status"></div>
-      <form id="post-form" class="form" hidden novalidate>
-        <div class="grid two">
-          <label class="field"><span>Food name</span>
-            <input name="food_name" required maxlength="120" autocomplete="off">
-          </label>
-          <label class="field"><span>Quantity</span>
-            <input name="quantity" required maxlength="80" placeholder="e.g. 20 plates" autocomplete="off">
-          </label>
-          <label class="field"><span>Diet</span>
-            <select name="diet" required>
-              <option value="veg">veg</option>
-              <option value="non-veg">non-veg</option>
-            </select>
-          </label>
-          <label class="field"><span>Allergens <small>(comma separated, leave empty if none)</small></span>
-            <input name="allergens" autocomplete="off" placeholder="dairy, peanuts">
-          </label>
-          <label class="field"><span>Prepared at</span>
-            <input name="prepared_at" type="datetime-local" required>
-          </label>
-          <label class="field"><span>Pickup deadline</span>
-            <input name="pickup_deadline" type="datetime-local" required>
-          </label>
-          <label class="field span-all"><span>Location</span>
-            <input name="location" required maxlength="160" placeholder="e.g. Central Canteen, Gate 2" autocomplete="off">
-          </label>
+    <!-- MY LISTINGS -->
+    <section id="myListingsTab" class="tab-panel">
+      <div class="section-header">
+        <div>
+          <h2>My Listings</h2>
+          <p class="muted">Role-scoped: your listings, claims, and pickup codes.</p>
         </div>
-
-        <fieldset class="checklist-fieldset">
-          <legend>Safety checklist</legend>
-          <p class="hint">Tick every item. The listing can only be posted when all of them are checked.</p>
-          <div id="checklist-items" class="checklist-items"></div>
-          <p id="checklist-hint" class="hint"></p>
-        </fieldset>
-
-        <div class="form-actions">
-          <button id="submit-listing" class="primary" type="submit" disabled>Post listing</button>
-          <span id="post-error" class="error" role="alert"></span>
-        </div>
-      </form>
+        <button id="refreshMyListingsBtn" class="btn secondary">Refresh</button>
+      </div>
+      <div id="myListingsList" class="stack"></div>
     </section>
 
-    <section id="view-checklist" class="view" role="tabpanel" aria-labelledby="checklist-title">
-      <div class="view-head">
-        <h1 id="checklist-title">Safety checklist</h1>
-        <p>What a canteen confirms before listing surplus food.</p>
+    <!-- LIVE LISTINGS -->
+    <section id="listingsTab" class="tab-panel active">
+      <div class="section-header">
+        <div>
+          <h2>Available Surplus Food</h2>
+          <p class="muted">Sorted earliest pickup deadline first. Expired listings are automatically removed by the server.</p>
+        </div>
+        <button id="refreshBtn" class="btn secondary">Refresh</button>
       </div>
-      <div id="checklist-status" class="status" role="status"></div>
-      <div id="checklist-list" class="checklist"></div>
-      <div id="checklist-notice" class="notice"></div>
+      <div id="statsLine" class="stats-line"></div>
+      <div id="listingsGrid" class="grid"></div>
+    </section>
+
+    <!-- POST SURPLUS (CANTEEN) -->
+    <section id="postTab" class="tab-panel">
+      <div class="card form-card">
+        <h2>Post Surplus Food Listing</h2>
+        <p class="muted">Available to approved, unblocked canteens only.</p>
+        <form id="postForm">
+          <div class="form-row">
+            <label>Food name *
+              <input type="text" name="food_name" placeholder="e.g. Vegetable Biryani" required />
+            </label>
+            <label>Quantity *
+              <input type="text" name="quantity" placeholder="e.g. 20 plates" required />
+            </label>
+          </div>
+
+          <div class="form-row">
+            <label>Diet *
+              <select name="diet" required>
+                <option value="veg">Veg</option>
+                <option value="non-veg">Non-Veg</option>
+              </select>
+            </label>
+            <label>Allergens (comma separated)
+              <input type="text" name="allergens" placeholder="e.g. nuts, dairy" />
+            </label>
+          </div>
+
+          <div class="form-row">
+            <label>Prepared at *
+              <input type="datetime-local" name="prepared_at" required />
+            </label>
+            <label>Pickup deadline *
+              <input type="datetime-local" name="pickup_deadline" required />
+            </label>
+          </div>
+
+          <label>Pickup location *
+            <input type="text" name="location" placeholder="e.g. Central Canteen, Gate 2" required />
+          </label>
+
+          <fieldset class="checklist-fieldset">
+            <legend>Safety checklist</legend>
+            <p class="muted checklist-help">Tick every item. All are required before publishing.</p>
+            <div class="checklist-list">
+              <label class="checkbox-line"><input type="checkbox" name="safety_check" value="temperature" /> Safe storage temperature: at or below 4 °C, or at or above 63 °C while hot holding, until pickup.</label>
+              <label class="checkbox-line"><input type="checkbox" name="safety_check" value="handling" /> Clean handling and packaging: clean, covered containers and no cross-contamination.</label>
+              <label class="checkbox-line"><input type="checkbox" name="safety_check" value="allergens" /> Allergens listed: all allergens are listed or confirmed none, including cross-contact risks.</label>
+              <label class="checkbox-line"><input type="checkbox" name="safety_check" value="times" /> Accurate times: prepared_at and pickup_deadline reflect reality and leave transport time.</label>
+              <label class="checkbox-line"><input type="checkbox" name="safety_check" value="transport" /> Safe transport plan: a plan keeps the food at a safe temperature before the deadline.</label>
+            </div>
+          </fieldset>
+
+          <div id="postError" class="form-error hidden"></div>
+          <button type="submit" id="publishListingBtn" class="btn primary" disabled>Publish Listing</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- HISTORY & CLAIMS -->
+    <section id="historyTab" class="tab-panel">
+      <div class="section-header">
+        <div>
+          <h2>Activity History & Claims</h2>
+          <p class="muted">Scoped to your selected role. Claiming agencies see their 4-digit pickup codes here.</p>
+        </div>
+        <button id="refreshHistoryBtn" class="btn secondary">Refresh History</button>
+      </div>
+
+      <h3>Claims & Active Pickups</h3>
+      <div id="claimsList" class="stack"></div>
+
+      <h3 style="margin-top: 24px;">Audit Event Log</h3>
+      <div id="eventsList" class="stack"></div>
+    </section>
+
+    <!-- ADMIN PANEL -->
+    <section id="adminTab" class="tab-panel">
+      <div class="section-header">
+        <div>
+          <h2>User Approvals & Blocking</h2>
+          <p class="muted">Admin only. Blocked users receive 403 on all actions.</p>
+        </div>
+        <button id="refreshAdminBtn" class="btn secondary">Refresh Users</button>
+      </div>
+      <div id="adminUsersList" class="stack"></div>
     </section>
   </main>
 
-  <footer>
-    <p>PlateRelay does not certify food safety. Canteens are responsible for safe storage and accurate allergen
-      information; agencies should check food before distributing it.</p>
-    <p class="muted">Demo only: identity is selected from the user list, so this is not real authentication.</p>
-  </footer>
+  <!-- AGENCY ACCEPTANCE CHECKLIST MODAL -->
+  <div id="claimModal" class="modal hidden">
+    <div class="modal-content">
+      <h3>Agency Acceptance Checklist</h3>
+      <p id="claimModalTitle" class="muted"></p>
+      <label class="checkbox-line">
+        <input type="checkbox" class="claim-check" /> We can collect before the pickup deadline.
+      </label>
+      <label class="checkbox-line">
+        <input type="checkbox" class="claim-check" /> We have clean, food-safe transport containers.
+      </label>
+      <label class="checkbox-line">
+        <input type="checkbox" class="claim-check" /> We understand PlateRelay does not certify food safety.
+      </label>
+      <div class="modal-actions">
+        <button id="cancelClaimModal" class="btn secondary">Cancel</button>
+        <button id="confirmClaimBtn" class="btn primary" disabled>Confirm Claim</button>
+      </div>
+    </div>
+  </div>
 
-  <script src="/static/app.js"></script>
+  <!-- RELEASE REASON MODAL -->
+  <div id="releaseModal" class="modal hidden">
+    <div class="modal-content">
+      <h3>Release Claim</h3>
+      <p class="muted">Releasing returns the listing to available (if before deadline) and does not bar your agency from reclaiming.</p>
+      <label>Reason (required)
+        <input type="text" id="releaseReasonInput" placeholder="e.g. Vehicle broke down" />
+      </label>
+      <div class="modal-actions">
+        <button id="cancelReleaseModal" class="btn secondary">Cancel</button>
+        <button id="confirmReleaseBtn" class="btn danger">Release Claim</button>
+      </div>
+    </div>
+  </div>
+
+<script src="/static/app.js"></script>
 </body>
 </html>

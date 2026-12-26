@@ -1,522 +1,499 @@
-"use strict";
+let users = [];
+let currentUser = null;
+let listings = [];
+let pendingClaimListingId = null;
+let pendingReleaseListingId = null;
+let countdownTimer = null;
 
-const state = {
-  users: [],
-  currentId: 2,
-  currentRole: null,
-  checklist: [],
-  checklistReady: false,
-  notice: "",
-  submitting: false,
-};
+const userSelect = document.getElementById("userSelect");
+const userBadge = document.getElementById("userBadge");
+const listingsGrid = document.getElementById("listingsGrid");
+const claimsList = document.getElementById("claimsList");
+const eventsList = document.getElementById("eventsList");
+const adminUsersList = document.getElementById("adminUsersList");
+const toastEl = document.getElementById("toast");
+const myListingsList = document.getElementById("myListingsList");
+const refreshMyListingsBtn = document.getElementById("refreshMyListingsBtn");
+const statsLine = document.getElementById("statsLine");
 
-const $ = (sel) => document.querySelector(sel);
-
-function el(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (value === undefined || value === null) continue;
-    if (key === "class") node.className = value;
-    else if (key === "text") node.textContent = value;
-    else if (key === "dataset") Object.assign(node.dataset, value);
-    else if (key === "value") node.value = value;
-    else if (key === "checked") node.checked = Boolean(value);
-    else node.setAttribute(key, String(value));
-  }
-  node.append(...children.flat().filter((child) => child !== null && child !== undefined));
-  return node;
-}
-
-function showStatus(node, message, kind = "info") {
-  if (!node) return;
-  node.textContent = message;
-  node.className = `status ${kind}`;
-  node.hidden = !message;
-}
-
-function clear(node) {
-  if (node) node.replaceChildren();
-}
-
-function currentUser() {
-  return state.users.find((u) => u.id === state.currentId) || null;
-}
-
-function formatWhen(iso) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-}
-
-function countdown(iso) {
-  const ms = new Date(iso) - new Date();
-  if (Number.isNaN(ms)) return "";
-  if (ms <= 0) return "deadline passed";
-  const minutes = Math.floor(ms / 60000);
-  const hours = Math.floor(minutes / 60);
-  const days = Math.floor(hours / 24);
-  if (days > 0) return `in ${days}d ${hours % 24}h`;
-  if (hours > 0) return `in ${hours}h ${minutes % 60}m`;
-  return `in ${minutes}m`;
-}
-
-function statusClass(status) {
-  return /^[a-z-]+$/.test(String(status || "")) ? String(status) : "unknown";
-}
-
-function badge(text, kind) {
-  return el("span", { class: `badge ${statusClass(kind)}`, text });
-}
-
-function safetyBadge(listing) {
-  return listing.checklist_accepted
-    ? badge("Safety checklist accepted", "ok")
-    : badge("Safety checklist not accepted", "warn");
-}
-
-function detailsFor(row) {
-  const entries = [
-    ["Quantity", row.quantity],
-    ["Diet", row.diet],
-    ["Allergens", row.allergens && row.allergens.length ? row.allergens.join(", ") : "none"],
-    ["Prepared", formatWhen(row.prepared_at)],
-    ["Pickup deadline", formatWhen(row.pickup_deadline)],
-    ["Location", row.location],
-  ];
-  const wrap = el("dl", { class: "details" });
-  for (const [label, value] of entries) {
-    wrap.append(
-      el("div", { class: "detail" },
-        el("dt", { text: label }),
-        el("dd", { text: value === null || value === undefined ? "" : String(value) })
-      )
-    );
-  }
-  return wrap;
+function showToast(msg, isError = false) {
+  toastEl.textContent = msg;
+  toastEl.className = `toast ${isError ? "error" : ""}`;
+  clearTimeout(toastEl._t);
+  toastEl._t = setTimeout(() => toastEl.classList.add("hidden"), 4000);
 }
 
 async function api(path, options = {}) {
-  const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
-  if (state.currentId != null) headers["X-User-Id"] = String(state.currentId);
-  const res = await fetch(path, { ...options, headers });
-  let data = null;
-  try {
-    data = await res.json();
-  } catch (_err) {
-    data = null;
+  const headers = { ...(options.headers || {}) };
+  if (currentUser) headers["X-User-Id"] = String(currentUser.id);
+  if (options.body && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
   }
+  const res = await fetch(path, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const error = new Error((data && data.error) || `Request failed (${res.status})`);
-    error.status = res.status;
-    error.fields = data && data.fields;
-    throw error;
+    const err = new Error(data.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    err.fields = data.fields;
+    throw err;
   }
   return data;
 }
 
+function toIsoWithOffset(localValue) {
+  const d = new Date(localValue);
+  const pad = (n) => String(n).padStart(2, "0");
+  const tzOffset = -d.getTimezoneOffset();
+  const sign = tzOffset >= 0 ? "+" : "-";
+  const abs = Math.abs(tzOffset);
+  return (
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+    `T${pad(d.getHours())}:${pad(d.getMinutes())}:00${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
+  );
+}
+
+function formatCountdown(deadlineIso) {
+  const diff = new Date(deadlineIso).getTime() - Date.now();
+  if (diff <= 0) return { text: "EXPIRED", urgent: true };
+  const mins = Math.floor(diff / 60000);
+  const secs = Math.floor((diff % 60000) / 1000);
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  const text = hrs > 0 ? `${hrs}h ${remMins}m left` : `${remMins}m ${secs}s left`;
+  return { text, urgent: mins < 20 };
+}
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function updateUserBadge() {
+  if (!currentUser) {
+    userBadge.textContent = "";
+    return;
+  }
+  const status = currentUser.blocked ? "BLOCKED" : currentUser.approved ? "Approved" : "Pending approval";
+  userBadge.textContent = `${currentUser.role} · ${status}`;
+  userBadge.className = `badge ${currentUser.blocked ? "blocked" : !currentUser.approved ? "unapproved" : ""}`;
+}
+
 async function loadUsers() {
-  const users = await api("/api/users");
-  state.users = users;
-  const select = $("#user-select");
-  select.replaceChildren(...users.map((user) => {
-    const flags = [];
-    if (!user.approved) flags.push("unapproved");
-    if (user.blocked) flags.push("blocked");
-    const label = `${user.name} — ${user.role}${flags.length ? ` (${flags.join(", ")})` : ""}`;
-    return el("option", { value: String(user.id), text: label });
-  }));
-  const preferred = users.find((u) => u.id === state.currentId && u.role === "canteen" && u.approved && !u.blocked)
-    || users.find((u) => u.role === "canteen" && u.approved && !u.blocked)
-    || users[0];
-  state.currentId = preferred ? preferred.id : 2;
-  state.currentRole = preferred ? preferred.role : null;
-  select.value = String(state.currentId);
-}
-
-async function loadNotice() {
-  try {
-    const data = await api("/api/notice");
-    state.notice = data.notice || "";
-    const box = $("#notice");
-    box.textContent = state.notice;
-    box.hidden = !state.notice;
-  } catch (_err) {
-    /* the notice is non-critical */
+  users = await api("/api/users");
+  userSelect.innerHTML = users
+    .map((u) => `<option value="${u.id}">#${u.id} ${escapeHtml(u.name)} (${u.role})</option>`)
+    .join("");
+  if (users.length && !currentUser) {
+    // Default to first approved agency if available, else first user
+    currentUser = users.find((u) => u.role === "agency" && u.approved) || users[0];
+  } else if (currentUser) {
+    currentUser = users.find((u) => u.id === currentUser.id) || users[0];
   }
+  userSelect.value = String(currentUser.id);
+  updateUserBadge();
+  renderAdminUsers();
 }
 
-function renderChecklistReference() {
-  const box = $("#checklist-list");
-  clear(box);
-  if (!state.checklist.length) {
-    showStatus($("#checklist-status"), "The safety checklist could not be loaded.", "error");
+async function loadListings() {
+  listings = await api("/api/listings");
+  renderListings();
+}
+
+function renderListings() {
+  if (!listings.length) {
+    listingsGrid.innerHTML = `<div class="card"><p class="muted">No available surplus listings right now. Switch to a canteen to post one.</p></div>`;
     return;
   }
-  showStatus($("#checklist-status"),
-    `${state.checklist.length} items. Every item must be ticked before a canteen can post a listing.`, "ok");
-  for (const item of state.checklist) {
-    box.append(el("div", { class: "checklist-item" },
-      el("span", { class: "check-box", "aria-hidden": "true", text: "✓" }),
-      el("span", {},
-        el("strong", { text: item.label }),
-        el("p", { text: item.detail })
-      )
-    ));
-  }
-  const notice = $("#checklist-notice");
-  notice.textContent = state.notice;
-  notice.hidden = !state.notice;
+  listingsGrid.innerHTML = listings
+    .map((l) => {
+      const cd = formatCountdown(l.pickup_deadline);
+      const allergens = l.allergens?.length ? l.allergens.map(escapeHtml).join(", ") : "None listed";
+      const isAgency = currentUser?.role === "agency";
+      const isOwner = currentUser?.role === "canteen" && currentUser?.id === l.canteen_id;
+
+      return `
+        <article class="card">
+          <div class="card-top">
+            <div>
+              <div class="card-title">${escapeHtml(l.food_name)}</div>
+              <div class="muted">${escapeHtml(l.canteen_name)}</div>
+            </div>
+            <span class="badge ${l.diet === "veg" ? "veg" : "non-veg"}">${escapeHtml(l.diet)}</span>
+          </div>
+
+          <div class="meta">
+            <span><strong>Quantity:</strong> ${escapeHtml(l.quantity)}</span>
+            <span><strong>Location:</strong> ${escapeHtml(l.location)}</span>
+            <span><strong>Allergens:</strong> ${allergens}</span>
+            <span><strong>Deadline:</strong> ${new Date(l.pickup_deadline).toLocaleString()}</span>
+          </div>
+
+          <div class="countdown ${cd.urgent ? "urgent" : ""}" data-deadline="${escapeHtml(l.pickup_deadline)}">
+            ${cd.text}
+          </div>
+
+          <div class="card-actions">
+            ${isAgency ? `<button class="btn primary" onclick="openClaimModal(${l.id}, '${escapeHtml(l.food_name)}')">Claim Food</button>` : ""}
+            ${isOwner ? `<button class="btn danger" onclick="cancelListing(${l.id})">Cancel Listing</button>` : ""}
+          </div>
+        </article>
+      `;
+    })
+    .join("");
 }
 
-function renderFormChecklist() {
-  const box = $("#checklist-items");
-  clear(box);
-  if (!state.checklist.length) {
-    box.append(el("p", { class: "hint", text: "The checklist could not be loaded." }));
-    return;
-  }
-  for (const item of state.checklist) {
-    box.append(el("label", { class: "checklist-item" },
-      el("input", { type: "checkbox", name: `check_${item.id}`, value: item.id }),
-      el("span", {},
-        el("strong", { text: item.label }),
-        el("span", { class: "muted", text: item.detail })
-      )
-    ));
-  }
-  updateSubmitState();
+function startCountdownTick() {
+  clearInterval(countdownTimer);
+  countdownTimer = setInterval(() => {
+    document.querySelectorAll(".countdown[data-deadline]").forEach((el) => {
+      const cd = formatCountdown(el.dataset.deadline);
+      el.textContent = cd.text;
+      el.classList.toggle("urgent", cd.urgent);
+    });
+  }, 1000);
 }
 
-async function loadChecklist() {
+// Claim modal
+window.openClaimModal = (id, name) => {
+  pendingClaimListingId = id;
+  document.getElementById("claimModalTitle").textContent = `Claiming: ${name}`;
+  document.querySelectorAll(".claim-check").forEach((cb) => (cb.checked = false));
+  document.getElementById("confirmClaimBtn").disabled = true;
+  document.getElementById("claimModal").classList.remove("hidden");
+};
+
+document.querySelectorAll(".claim-check").forEach((cb) => {
+  cb.addEventListener("change", () => {
+    const allChecked = [...document.querySelectorAll(".claim-check")].every((c) => c.checked);
+    document.getElementById("confirmClaimBtn").disabled = !allChecked;
+  });
+});
+
+document.getElementById("cancelClaimModal").onclick = () => {
+  document.getElementById("claimModal").classList.add("hidden");
+};
+
+document.getElementById("confirmClaimBtn").onclick = async () => {
   try {
-    const data = await api("/api/safety-checklist");
-    state.checklist = data.items || [];
-    state.checklistReady = state.checklist.length > 0;
-    renderChecklistReference();
-    renderFormChecklist();
-    if (!state.checklistReady) {
-      showStatus($("#checklist-status"), "The safety checklist is empty.", "error");
-    }
+    const res = await api(`/api/listings/${pendingClaimListingId}/claim`, { method: "POST" });
+    document.getElementById("claimModal").classList.add("hidden");
+    showToast(`Claimed! Pickup code: ${res.pickup_code}`);
+    await loadListings();
+    await loadHistory();
   } catch (err) {
-    state.checklist = [];
-    state.checklistReady = false;
-    renderChecklistReference();
-    renderFormChecklist();
-    showStatus($("#checklist-status"), `Could not load the safety checklist: ${err.message}`, "error");
+    showToast(err.message, true);
   }
+};
+
+window.cancelListing = async (id) => {
+  try {
+    await api(`/api/listings/${id}/cancel`, { method: "POST" });
+    showToast("Listing cancelled.");
+    await loadListings();
+    await loadHistory();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+// Post listing
+function safetyBoxes() {
+  return Array.from(document.querySelectorAll('input[name="safety_check"]'));
 }
 
-function formIsComplete() {
-  const form = $("#post-form");
-  if (!form || form.hidden) return false;
-  const boxes = Array.from(form.querySelectorAll('input[type="checkbox"]'));
+function updatePublishState() {
+  const form = document.getElementById("postForm");
+  if (!form) return;
+  const required = ["food_name", "quantity", "prepared_at", "pickup_deadline", "location"];
+  const fieldsOk = required.every((name) => {
+    const field = form.elements[name];
+    return field && String(field.value || "").trim() !== "";
+  });
+  const boxes = safetyBoxes();
   const allChecked = boxes.length > 0 && boxes.every((box) => box.checked);
-  const fieldsOk = ["food_name", "quantity", "diet", "prepared_at", "pickup_deadline", "location"]
-    .every((name) => {
-      const field = form.elements[name];
-      return field && String(field.value || "").trim() !== "";
-    });
-  return allChecked && fieldsOk;
+  const button = document.getElementById("publishListingBtn");
+  if (button) button.disabled = !(fieldsOk && allChecked);
 }
 
-function updateSubmitState() {
-  const form = $("#post-form");
-  const button = $("#submit-listing");
-  const hint = $("#checklist-hint");
-  if (!form || !button) return;
-  const boxes = Array.from(form.querySelectorAll('input[type="checkbox"]'));
-  const ready = !form.hidden && !state.submitting && formIsComplete();
-  button.disabled = !ready;
-  if (hint) {
-    if (boxes.length === 0) hint.textContent = "Loading checklist…";
-    else {
-      const checked = boxes.filter((box) => box.checked).length;
-      hint.textContent = `${checked}/${boxes.length} checked — all items are required.`;
-    }
-  }
-}
-
-function localToIso(value) {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toISOString();
-}
-
-function collectListing() {
-  const form = $("#post-form");
-  const data = Object.fromEntries(new FormData(form).entries());
-  const prepared = localToIso(data.prepared_at);
-  const deadline = localToIso(data.pickup_deadline);
-  const payload = {
-    food_name: String(data.food_name || "").trim(),
-    quantity: String(data.quantity || "").trim(),
-    diet: data.diet,
-    allergens: String(data.allergens || "").split(",").map((s) => s.trim()).filter(Boolean),
-    prepared_at: prepared,
-    pickup_deadline: deadline,
-    location: String(data.location || "").trim(),
-  };
-  const errors = {};
-  if (!payload.food_name) errors.food_name = "required";
-  if (!payload.quantity) errors.quantity = "required";
-  if (!payload.location) errors.location = "required";
-  if (!payload.prepared_at) errors.prepared_at = "required";
-  if (!payload.pickup_deadline) errors.pickup_deadline = "required";
-  if (payload.prepared_at && payload.pickup_deadline) {
-    if (new Date(payload.pickup_deadline) <= new Date(payload.prepared_at)) {
-      errors.pickup_deadline = "must be after prepared_at";
-    } else if (new Date(payload.pickup_deadline) <= new Date()) {
-      errors.pickup_deadline = "must be in the future";
-    }
-  }
-  return { payload, errors };
-}
-
-async function onSubmit(event) {
-  event.preventDefault();
-  const errorBox = $("#post-error");
-  errorBox.textContent = "";
-  const { payload, errors } = collectListing();
-  if (Object.keys(errors).length) {
-    errorBox.textContent = Object.entries(errors).map(([field, reason]) => `${field}: ${reason}`).join("; ");
-    return;
-  }
-  const boxes = Array.from($("#post-form").querySelectorAll('input[type="checkbox"]'));
+document.getElementById("postForm").addEventListener("input", updatePublishState);
+document.getElementById("postForm").addEventListener("change", updatePublishState);
+document.getElementById("postForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const errBox = document.getElementById("postError");
+  errBox.classList.add("hidden");
+  const boxes = safetyBoxes();
   if (!boxes.length || !boxes.every((box) => box.checked)) {
-    errorBox.textContent = "Tick every safety checklist item before posting.";
+    errBox.textContent = "Tick every safety checklist item before publishing.";
+    errBox.classList.remove("hidden");
     return;
   }
-  payload.checklist_accepted = true;
-  state.submitting = true;
-  updateSubmitState();
+  const fd = new FormData(e.target);
+  const allergens = String(fd.get("allergens") || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
   try {
-    await api("/api/listings", { method: "POST", body: JSON.stringify(payload) });
-    $("#post-form").reset();
-    for (const box of $("#post-form").querySelectorAll('input[type="checkbox"]')) box.checked = false;
-    showStatus($("#post-status"), "Listing posted. It is now available to agencies.", "ok");
-    await switchView("mine", {
-      flash: { text: "Listing posted. It is now available to agencies.", kind: "ok" },
+    await api("/api/listings", {
+      method: "POST",
+      body: JSON.stringify({
+        food_name: fd.get("food_name"),
+        quantity: fd.get("quantity"),
+        diet: fd.get("diet"),
+        allergens,
+        prepared_at: toIsoWithOffset(fd.get("prepared_at")),
+        pickup_deadline: toIsoWithOffset(fd.get("pickup_deadline")),
+        location: fd.get("location"),
+        checklist_accepted: true,
+      }),
     });
+    e.target.reset();
+    updatePublishState();
+    showToast("Listing published!");
+    await loadListings();
+    await loadHistory();
+    document.querySelector('[data-tab="listingsTab"]').click();
   } catch (err) {
-    let message = err.message;
-    if (err.fields) {
-      message += " — " + Object.entries(err.fields).map(([field, reason]) => `${field}: ${reason}`).join("; ");
-    }
-    showStatus($("#post-status"), message, "error");
-  } finally {
-    state.submitting = false;
-    updateSubmitState();
+    const fieldMsg = err.fields
+      ? " " + Object.entries(err.fields).map(([k, v]) => `${k}: ${v}`).join("; ")
+      : "";
+    errBox.textContent = err.message + fieldMsg;
+    errBox.classList.remove("hidden");
+  }
+});
+
+// History & Claims
+async function loadHistory() {
+  if (!currentUser) return;
+  try {
+    const data = await api("/api/history");
+    const claims = data.claims || [];
+    const events = data.events || [];
+
+    claimsList.innerHTML = claims.length
+      ? claims
+          .map((c) => {
+            const isCanteen = currentUser.role === "canteen";
+            const isAgency = currentUser.role === "agency";
+            return `
+              <div class="row-card">
+                <div>
+                  <strong>Claim #${c.id} · Listing #${c.listing_id}</strong>
+                  <div class="muted">Status: <strong>${escapeHtml(c.status)}</strong> · Agency #${c.agency_id}${c.reason ? ` · Reason: ${escapeHtml(c.reason)}` : ""}</div>
+                </div>
+                <div class="card-actions">
+                  ${c.pickup_code ? `<span class="pickup-code" title="4-digit pickup code">${escapeHtml(c.pickup_code)}</span>` : ""}
+                  ${c.status === "active" && isAgency ? `<button class="btn secondary" onclick="openReleaseModal(${c.listing_id})">Release</button>` : ""}
+                  ${c.status === "active" && isCanteen ? `
+                    <button class="btn primary" onclick="confirmPickup(${c.listing_id})">Confirm Pickup</button>
+                    <button class="btn danger" onclick="markMissed(${c.listing_id})">Mark Missed</button>
+                  ` : ""}
+                </div>
+              </div>
+            `;
+          })
+          .join("")
+      : `<p class="muted">No claims found for this role.</p>`;
+
+    eventsList.innerHTML = events.length
+      ? events
+          .map(
+            (ev) => `
+          <div class="row-card">
+            <div>
+              <span class="badge">${escapeHtml(ev.type)}</span>
+              <strong>Listing #${ev.listing_id ?? "—"}</strong>
+              ${ev.detail ? `<span class="muted">· ${escapeHtml(ev.detail)}</span>` : ""}
+            </div>
+            <div class="muted">Actor #${ev.actor_id ?? "system"} · ${new Date(ev.created_at).toLocaleString()}</div>
+          </div>`
+          )
+          .join("")
+      : `<p class="muted">No events recorded yet.</p>`;
+  } catch (err) {
+    claimsList.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+    eventsList.innerHTML = "";
   }
 }
 
-function emptyState(title, text) {
-  return el("div", { class: "empty" },
-    el("strong", { text: title }),
-    el("p", { text })
-  );
-}
+window.confirmPickup = async (listingId) => {
+  const code = prompt("Enter the 4-digit pickup code from the agency:");
+  if (!code) return;
+  try {
+    await api(`/api/listings/${listingId}/pickup`, {
+      method: "POST",
+      body: JSON.stringify({ code: code.trim() }),
+    });
+    showToast("Pickup confirmed!");
+    await loadListings();
+    await loadHistory();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
 
-function mineCard(row) {
-  const agency = state.currentRole === "agency";
-  const headline = agency ? row.claim_status : row.status;
-  const meta = agency
-    ? `Claim #${row.claim_id} · listing ${row.status} · ${row.canteen_name}`
-    : `Canteen: ${row.canteen_name}${row.claimed_by_name ? ` · claimed by ${row.claimed_by_name}` : ""}`;
-  const card = el("article", { class: "card" },
-    el("div", { class: "card-head" },
-      el("h2", { text: row.food_name }),
-      badge(headline || "unknown", headline || "unknown")
-    ),
-    el("p", { class: "meta", text: meta }),
-    detailsFor(row),
-    el("div", { class: "card-foot" },
-      safetyBadge(row),
-      row.pickup_code && row.claim_status === "active"
-        ? el("div", { class: "pickup-code" },
-            el("span", { text: "Your pickup code" }),
-            el("strong", { text: row.pickup_code }),
-            el("span", { text: "give this to the canteen when you collect" })
-          )
-        : row.claim_status === "collected"
-          ? badge("Pickup completed", "collected")
-          : null
+window.markMissed = async (listingId) => {
+  if (!confirm("Mark this pickup as missed? The listing will reopen (or expire if past deadline) and this agency cannot reclaim it.")) return;
+  try {
+    const res = await api(`/api/listings/${listingId}/missed`, { method: "POST" });
+    showToast(`Marked missed. Listing is now: ${res.status}`);
+    await loadListings();
+    await loadHistory();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+window.openReleaseModal = (listingId) => {
+  pendingReleaseListingId = listingId;
+  document.getElementById("releaseReasonInput").value = "";
+  document.getElementById("releaseModal").classList.remove("hidden");
+};
+document.getElementById("cancelReleaseModal").onclick = () => {
+  document.getElementById("releaseModal").classList.add("hidden");
+};
+document.getElementById("confirmReleaseBtn").onclick = async () => {
+  const reason = document.getElementById("releaseReasonInput").value.trim();
+  if (!reason) return showToast("Please provide a reason.", true);
+  try {
+    const res = await api(`/api/listings/${pendingReleaseListingId}/release`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+    document.getElementById("releaseModal").classList.add("hidden");
+    showToast(`Claim released. Listing is now: ${res.status}`);
+    await loadListings();
+    await loadHistory();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+// Admin panel
+function renderAdminUsers() {
+  adminUsersList.innerHTML = users
+    .map(
+      (u) => `
+      <div class="row-card">
+        <div>
+          <strong>#${u.id} ${escapeHtml(u.name)}</strong>
+          <span class="badge">${escapeHtml(u.role)}</span>
+          ${u.approved ? `<span class="badge">approved</span>` : `<span class="badge unapproved">pending</span>`}
+          ${u.blocked ? `<span class="badge blocked">blocked</span>` : ""}
+        </div>
+        <div class="card-actions">
+          ${!u.approved ? `<button class="btn primary" onclick="approveUser(${u.id})">Approve</button>` : ""}
+          ${!u.blocked ? `<button class="btn danger" onclick="blockUser(${u.id})">Block</button>` : ""}
+        </div>
+      </div>`
     )
-  );
-  return card;
+    .join("");
 }
 
-function renderMine(rows) {
-  const box = $("#mine-list");
-  clear(box);
+window.approveUser = async (id) => {
+  try {
+    await api(`/api/users/${id}/approve`, { method: "POST" });
+    showToast(`User #${id} approved.`);
+    await loadUsers();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+window.blockUser = async (id) => {
+  try {
+    await api(`/api/users/${id}/block`, { method: "POST" });
+    showToast(`User #${id} blocked.`);
+    await loadUsers();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+async function loadStats() {
+  try {
+    const data = await api("/api/stats");
+    const counts = data.listings || {};
+    statsLine.textContent = `Available ${counts.available || 0} · Claimed ${counts.claimed || 0} · Collected ${counts.collected || 0} · Expired ${counts.expired || 0} · Cancelled ${counts.cancelled || 0} · Missed claims ${data.missed_claims || 0}`;
+  } catch (err) {
+    statsLine.textContent = "";
+  }
+}
+
+function renderMyListings(rows) {
   if (!rows.length) {
-    const text = state.currentRole === "agency"
-      ? "You have no claims. Claim available food to see it here with your pickup code."
-      : "You have no listings. Post a listing as an approved canteen to share surplus food.";
-    box.append(emptyState("Nothing here yet", text));
+    myListingsList.innerHTML = `<div class="card"><p class="muted">Nothing here yet.</p></div>`;
     return;
   }
-  for (const row of rows) box.append(mineCard(row));
+  const agency = currentUser && currentUser.role === "agency";
+  myListingsList.innerHTML = rows.map((row) => {
+    if (agency) {
+      return `<div class="row-card">
+        <div>
+          <strong>Claim #${row.claim_id} · ${escapeHtml(row.food_name)}</strong>
+          <div class="muted">${escapeHtml(row.canteen_name)} · listing ${escapeHtml(row.status)} · claim ${escapeHtml(row.claim_status)}</div>
+        </div>
+        <div class="card-actions">
+          ${row.pickup_code && row.claim_status === "active" ? `<span class="pickup-code">${escapeHtml(row.pickup_code)}</span>` : ""}
+        </div>
+      </div>`;
+    }
+    const allergens = row.allergens && row.allergens.length ? escapeHtml(row.allergens.join(", ")) : "none";
+    return `<div class="row-card">
+      <div>
+        <strong>${escapeHtml(row.food_name)}</strong>
+        <div class="muted">${escapeHtml(row.canteen_name)} · ${escapeHtml(row.quantity)} · ${escapeHtml(row.diet)} · allergens: ${allergens}</div>
+        <div class="muted">${escapeHtml(row.location)} · deadline ${new Date(row.pickup_deadline).toLocaleString()}</div>
+      </div>
+      <div class="card-actions">
+        <span class="badge">${escapeHtml(row.status)}</span>
+        ${row.checklist_accepted ? `<span class="badge">Safety checklist accepted</span>` : `<span class="badge unapproved">Safety checklist not accepted</span>`}
+        ${row.claimed_by_name ? `<span class="badge">Claimed by ${escapeHtml(row.claimed_by_name)}</span>` : ""}
+      </div>
+    </div>`;
+  }).join("");
 }
 
-async function loadMine(flash = null) {
-  const statusBox = $("#mine-status");
+async function loadMyListings() {
   try {
     const rows = await api("/api/my/listings");
-    renderMine(rows);
-    const role = state.currentRole || "unknown";
-    const roleText = role === "agency" ? "your claims" : role === "canteen" ? "your listings" : "all listings";
-    $("#mine-sub").textContent = `${rows.length} item${rows.length === 1 ? "" : "s"} · ${roleText}`;
-    if (flash) showStatus(statusBox, flash.text, flash.kind || "ok");
-    else showStatus(statusBox, "", "info");
+    renderMyListings(rows);
   } catch (err) {
-    clear($("#mine-list"));
-    $("#mine-sub").textContent = "";
-    showStatus(statusBox, err.message, "error");
+    myListingsList.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
   }
 }
 
-function foodCard(row) {
-  const canClaim = state.currentRole === "agency" && row.status === "available";
-  const yours = state.currentRole === "canteen" && row.canteen_id === state.currentId;
-  const meta = `${row.canteen_name} · ${row.location}${yours ? " · your listing" : ""}`;
-  const card = el("article", { class: "card" },
-    el("div", { class: "card-head" },
-      el("h2", { text: row.food_name }),
-      badge("Available", "available")
-    ),
-    el("p", { class: "meta", text: meta }),
-    detailsFor(row),
-    el("div", { class: "card-foot" },
-      safetyBadge(row),
-      el("span", { class: "muted", text: countdown(row.pickup_deadline) })
-    )
-  );
-  if (canClaim) {
-    const button = el("button", { class: "primary", type: "button", text: "Claim" });
-    button.addEventListener("click", () => claimListing(row.id, button));
-    card.append(el("div", { class: "card-actions" }, button));
-  }
-  return card;
-}
-
-async function claimListing(id, button) {
-  button.disabled = true;
-  button.textContent = "Claiming…";
-  try {
-    const data = await api(`/api/listings/${id}/claim`, { method: "POST" });
-    await switchView("mine", {
-      flash: {
-        text: `Claimed listing ${id}. Pickup code: ${data.pickup_code} — give it to the canteen when you collect.`,
-        kind: "ok",
-      },
-    });
-  } catch (err) {
-    showStatus($("#food-status"), err.message, "error");
-    button.disabled = false;
-    button.textContent = "Claim";
-  }
-}
-
-async function loadFood() {
-  const statusBox = $("#food-status");
-  try {
-    const rows = await api("/api/listings");
-    const box = $("#food-list");
-    clear(box);
-    if (!rows.length) {
-      box.append(emptyState("Nothing available right now", "New listings appear here as canteens post them."));
-      showStatus(statusBox, "", "info");
-      return;
-    }
-    for (const row of rows) box.append(foodCard(row));
-    showStatus(statusBox, "", "info");
-  } catch (err) {
-    clear($("#food-list"));
-    showStatus(statusBox, err.message, "error");
-  }
-}
-
-function refreshPostAvailability() {
-  const form = $("#post-form");
-  const statusBox = $("#post-status");
-  const user = currentUser();
-  if (!user) {
-    form.hidden = true;
-    showStatus(statusBox, "Loading your account…", "warn");
-    return;
-  }
-  if (user.role !== "canteen") {
-    form.hidden = true;
-    showStatus(statusBox, "Only canteens can post listings.", "warn");
-    return;
-  }
-  if (!user.approved) {
-    form.hidden = true;
-    showStatus(statusBox, "This canteen account is not approved yet.", "warn");
-    return;
-  }
-  if (user.blocked) {
-    form.hidden = true;
-    showStatus(statusBox, "This canteen account is blocked.", "warn");
-    return;
-  }
-  if (!state.checklistReady) {
-    form.hidden = true;
-    showStatus(statusBox, "The safety checklist could not be loaded, so posting is disabled.", "error");
-    return;
-  }
-  form.hidden = false;
-  showStatus(statusBox, "", "info");
-  updateSubmitState();
-}
-
-async function switchView(view, options = {}) {
-  state.view = view;
-  for (const tab of document.querySelectorAll(".tab")) {
-    const active = tab.dataset.view === view;
-    tab.classList.toggle("active", active);
-    tab.setAttribute("aria-selected", String(active));
-  }
-  for (const section of document.querySelectorAll(".view")) {
-    section.classList.toggle("active", section.id === `view-${view}`);
-  }
-  if (view === "mine") await loadMine(options.flash || null);
-  else if (view === "food") await loadFood();
-  else if (view === "post") refreshPostAvailability();
-  else if (view === "checklist") await loadChecklist();
-}
-
-async function refreshCurrent() {
-  if (state.view === "mine") await loadMine();
-  else if (state.view === "food") await loadFood();
-  else if (state.view === "post") refreshPostAvailability();
-  else if (state.view === "checklist") await loadChecklist();
-}
-
-async function init() {
-  $("#refresh").addEventListener("click", refreshCurrent);
-  $("#user-select").addEventListener("change", (event) => {
-    state.currentId = Number(event.target.value);
-    state.currentRole = (currentUser() || {}).role || null;
-    refreshPostAvailability();
-    switchView(state.view);
+// Tabs & Events
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(btn.dataset.tab).classList.add("active");
+    if (btn.dataset.tab === "historyTab") loadHistory();
+    if (btn.dataset.tab === "myListingsTab") loadMyListings();
   });
-  $("#post-form").addEventListener("submit", onSubmit);
-  $("#post-form").addEventListener("input", updateSubmitState);
-  $("#checklist-items").addEventListener("change", updateSubmitState);
-  for (const tab of document.querySelectorAll(".tab")) {
-    tab.addEventListener("click", () => switchView(tab.dataset.view));
-  }
-  try {
-    await loadUsers();
-    await loadNotice();
-    await loadChecklist();
-    refreshPostAvailability();
-    await switchView("mine");
-  } catch (err) {
-    showStatus($("#mine-status"), `Could not load the app: ${err.message}`, "error");
-  }
-}
+});
 
-init();
+userSelect.addEventListener("change", async () => {
+  currentUser = users.find((u) => String(u.id) === userSelect.value);
+  updateUserBadge();
+  await loadListings();
+  await loadHistory();
+});
+
+document.getElementById("refreshBtn").onclick = () => { loadListings(); loadStats(); };
+document.getElementById("refreshHistoryBtn").onclick = loadHistory;
+document.getElementById("refreshAdminBtn").onclick = loadUsers;
+if (refreshMyListingsBtn) refreshMyListingsBtn.onclick = loadMyListings;
+
+(async function init() {
+  await loadUsers();
+  await loadListings();
+  await loadStats();
+  await loadMyListings();
+  startCountdownTick();
+})();
