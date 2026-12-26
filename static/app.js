@@ -74,10 +74,10 @@ function formatCountdown(deadlineIso) {
 
 function escapeHtml(str) {
   return String(str ?? "")
-    .replace(/&/g, "&")
-    .replace(/</g, "<")
-    .replace(/>/g, ">")
-    .replace(/"/g, """);
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 function updateUserBadge() {
@@ -336,3 +336,391 @@ document.getElementById("postForm").addEventListener("submit", async (e) => {
     selectedPhotoDataUrl = null;
     if (postPhotoPreview) postPhotoPreview.textContent = "";
     updatePublishState();
+    showToast("Listing published!");
+    await loadListings();
+    await loadHistory();
+    document.querySelector('[data-tab="listingsTab"]').click();
+  } catch (err) {
+    const fieldMsg = err.fields
+      ? " " + Object.entries(err.fields).map(([k, v]) => `${k}: ${v}`).join("; ")
+      : "";
+    errBox.textContent = err.message + fieldMsg;
+    errBox.classList.remove("hidden");
+  }
+});
+
+// History & Claims
+async function loadHistory() {
+  if (!currentUser) return;
+  try {
+    const data = await api("/api/history");
+    const claims = data.claims || [];
+    const events = data.events || [];
+
+    claimsList.innerHTML = claims.length
+      ? claims
+          .map((c) => {
+            const isCanteen = currentUser.role === "canteen";
+            const isAgency = currentUser.role === "agency";
+            return `
+              <div class="row-card">
+                <div>
+                  <strong>Claim #${c.id} · Listing #${c.listing_id}</strong>
+                  <div class="muted">Status: <strong>${escapeHtml(c.status)}</strong> · Agency #${c.agency_id}${c.reason ? ` · Reason: ${escapeHtml(c.reason)}` : ""}</div>
+                </div>
+                <div class="card-actions">
+                  ${c.pickup_code ? `<span class="pickup-code" title="4-digit pickup code">${escapeHtml(c.pickup_code)}</span>` : ""}
+                  ${c.status === "active" && isAgency ? `<button class="btn secondary" onclick="openReleaseModal(${c.listing_id})">Release</button>` : ""}
+                  ${c.status === "active" && isCanteen ? `
+                    <button class="btn primary" onclick="confirmPickup(${c.listing_id})">Confirm Pickup</button>
+                    <button class="btn danger" onclick="markMissed(${c.listing_id})">Mark Missed</button>
+                  ` : ""}
+                </div>
+              </div>
+            `;
+          })
+          .join("")
+      : `<p class="muted">No claims found for this role.</p>`;
+
+    eventsList.innerHTML = events.length
+      ? events
+          .map(
+            (ev) => `
+          <div class="row-card">
+            <div>
+              <span class="badge">${escapeHtml(ev.type)}</span>
+              <strong>Listing #${ev.listing_id ?? "—"}</strong>
+              ${ev.detail ? `<span class="muted">· ${escapeHtml(ev.detail)}</span>` : ""}
+            </div>
+            <div class="muted">Actor #${ev.actor_id ?? "system"} · ${new Date(ev.created_at).toLocaleString()}</div>
+          </div>`
+          )
+          .join("")
+      : `<p class="muted">No events recorded yet.</p>`;
+  } catch (err) {
+    claimsList.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+    eventsList.innerHTML = "";
+  }
+}
+
+window.confirmPickup = async (listingId) => {
+  const code = prompt("Enter the 4-digit pickup code from the agency:");
+  if (!code) return;
+  try {
+    await api(`/api/listings/${listingId}/pickup`, {
+      method: "POST",
+      body: JSON.stringify({ code: code.trim() }),
+    });
+    showToast("Pickup confirmed!");
+    await loadListings();
+    await loadHistory();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+window.markMissed = async (listingId) => {
+  if (!confirm("Mark this pickup as missed? The listing will reopen (or expire if past deadline) and this agency cannot reclaim it.")) return;
+  try {
+    const res = await api(`/api/listings/${listingId}/missed`, { method: "POST" });
+    showToast(`Marked missed. Listing is now: ${res.status}`);
+    await loadListings();
+    await loadHistory();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+window.openReleaseModal = (listingId) => {
+  pendingReleaseListingId = listingId;
+  document.getElementById("releaseReasonInput").value = "";
+  document.getElementById("releaseModal").classList.remove("hidden");
+};
+document.getElementById("cancelReleaseModal").onclick = () => {
+  document.getElementById("releaseModal").classList.add("hidden");
+};
+document.getElementById("confirmReleaseBtn").onclick = async () => {
+  const reason = document.getElementById("releaseReasonInput").value.trim();
+  if (!reason) return showToast("Please provide a reason.", true);
+  try {
+    const res = await api(`/api/listings/${pendingReleaseListingId}/release`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+    document.getElementById("releaseModal").classList.add("hidden");
+    showToast(`Claim released. Listing is now: ${res.status}`);
+    await loadListings();
+    await loadHistory();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+// Admin panel
+function renderAdminUsers() {
+  adminUsersList.innerHTML = users
+    .map(
+      (u) => `
+      <div class="row-card">
+        <div>
+          <strong>#${u.id} ${escapeHtml(u.name)}</strong>
+          <span class="badge">${escapeHtml(u.role)}</span>
+          ${u.approved ? `<span class="badge">approved</span>` : `<span class="badge unapproved">pending</span>`}
+          ${u.blocked ? `<span class="badge blocked">blocked</span>` : ""}
+        </div>
+        <div class="card-actions">
+          ${!u.approved ? `<button class="btn primary" onclick="approveUser(${u.id})">Approve</button>` : ""}
+          ${!u.blocked ? `<button class="btn danger" onclick="blockUser(${u.id})">Block</button>` : ""}
+        </div>
+      </div>`
+    )
+    .join("");
+}
+
+window.approveUser = async (id) => {
+  try {
+    await api(`/api/users/${id}/approve`, { method: "POST" });
+    showToast(`User #${id} approved.`);
+    await loadUsers();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+window.blockUser = async (id) => {
+  try {
+    await api(`/api/users/${id}/block`, { method: "POST" });
+    showToast(`User #${id} blocked.`);
+    await loadUsers();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+async function loadStats() {
+  try {
+    const data = await api("/api/stats");
+    const counts = data.listings || {};
+    statsLine.textContent = `Available ${counts.available || 0} · Claimed ${counts.claimed || 0} · Collected ${counts.collected || 0} · Expired ${counts.expired || 0} · Cancelled ${counts.cancelled || 0} · Missed claims ${data.missed_claims || 0}`;
+  } catch (err) {
+    statsLine.textContent = "";
+  }
+}
+
+function renderMyListings(rows) {
+  if (!rows.length) {
+    myListingsList.innerHTML = `<div class="card"><p class="muted">Nothing here yet.</p></div>`;
+    return;
+  }
+  const agency = currentUser && currentUser.role === "agency";
+  myListingsList.innerHTML = rows.map((row) => {
+    if (agency) {
+      return `<div class="row-card">
+        <div>
+          <strong>Claim #${row.claim_id} · ${escapeHtml(row.food_name)}</strong>
+          <div class="muted">${escapeHtml(row.canteen_name)} · listing ${escapeHtml(row.status)} · claim ${escapeHtml(row.claim_status)}</div>
+        </div>
+        <div class="card-actions">
+          ${row.pickup_code && row.claim_status === "active" ? `<span class="pickup-code">${escapeHtml(row.pickup_code)}</span>` : ""}
+        </div>
+      </div>`;
+    }
+    const allergens = row.allergens && row.allergens.length ? escapeHtml(row.allergens.join(", ")) : "none";
+    return `<div class="row-card">
+      <div>
+        <strong>${escapeHtml(row.food_name)}</strong>
+        <div class="muted">${escapeHtml(row.canteen_name)} · ${escapeHtml(row.quantity)} · ${escapeHtml(row.diet)} · allergens: ${allergens}</div>
+        <div class="muted">${escapeHtml(row.location)} · deadline ${new Date(row.pickup_deadline).toLocaleString()}</div>
+      </div>
+      <div class="card-actions">
+        <span class="badge">${escapeHtml(row.status)}</span>
+        ${row.checklist_accepted ? `<span class="badge">Safety checklist accepted</span>` : `<span class="badge unapproved">Safety checklist not accepted</span>`}
+        ${row.claimed_by_name ? `<span class="badge">Claimed by ${escapeHtml(row.claimed_by_name)}</span>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+async function loadMyListings() {
+  try {
+    const rows = await api("/api/my/listings");
+    renderMyListings(rows);
+  } catch (err) {
+    myListingsList.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+  }
+}
+
+// Profile tab (canteen & agency)
+async function loadProfile() {
+  if (!currentUser || !profileForm) return;
+  profileError.classList.add("hidden");
+  profileRejectionNote.classList.add("hidden");
+
+  if (currentUser.role === "admin") {
+    profileStatusBadge.textContent = "Admin (no profile)";
+    profileStatusBadge.className = "badge";
+    profileForm.querySelectorAll("input, button").forEach((el) => (el.disabled = true));
+    return;
+  }
+
+  profileForm.querySelectorAll("input, button").forEach((el) => (el.disabled = false));
+  const regType = currentUser.role === "canteen" ? "FSSAI" : "NGO registration";
+  if (regNumLabel) {
+    const input = regNumLabel.querySelector("input");
+    regNumLabel.childNodes[0].nodeValue = `${regType} number * `;
+    if (input) input.placeholder = currentUser.role === "canteen" ? "e.g. FSSAI-123" : "e.g. NGO-123";
+  }
+
+  try {
+    const p = await api("/api/profile");
+    profileForm.elements.org_name.value = p.org_name || "";
+    profileForm.elements.registration_number.value = p.registration_number || "";
+    profileForm.elements.contact_person.value = p.contact_person || "";
+    profileForm.elements.address.value = p.address || "";
+    profileStatusBadge.textContent = p.status;
+    profileStatusBadge.className = `badge ${p.status === "verified" ? "" : p.status === "rejected" ? "blocked" : "unapproved"}`;
+    if (p.status === "rejected" && p.rejection_reason) {
+      profileRejectionNote.textContent = `Rejected: ${p.rejection_reason}`;
+      profileRejectionNote.classList.remove("hidden");
+    }
+  } catch (err) {
+    if (err.status === 404) {
+      profileForm.reset();
+      profileStatusBadge.textContent = "Not submitted";
+      profileStatusBadge.className = "badge unapproved";
+    } else {
+      profileError.textContent = err.message;
+      profileError.classList.remove("hidden");
+    }
+  }
+}
+
+if (profileForm) {
+  profileForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    profileError.classList.add("hidden");
+    const fd = new FormData(e.target);
+    try {
+      await api("/api/profile", {
+        method: "PUT",
+        body: JSON.stringify({
+          org_name: String(fd.get("org_name") || "").trim(),
+          registration_number: String(fd.get("registration_number") || "").trim(),
+          contact_person: String(fd.get("contact_person") || "").trim(),
+          address: String(fd.get("address") || "").trim(),
+        }),
+      });
+      showToast("Profile saved.");
+      await loadUsers();
+      await loadProfile();
+    } catch (err) {
+      const fieldMsg = err.fields
+        ? " " + Object.entries(err.fields).map(([k, v]) => `${k}: ${v}`).join("; ")
+        : "";
+      profileError.textContent = err.message + fieldMsg;
+      profileError.classList.remove("hidden");
+    }
+  });
+}
+
+// Admin verification queue
+async function loadAdminProfiles() {
+  if (!adminProfilesList) return;
+  if (!currentUser || currentUser.role !== "admin") {
+    adminProfilesList.innerHTML = `<p class="muted">Switch to Admin to view the verification queue.</p>`;
+    return;
+  }
+  try {
+    const profiles = await api("/api/admin/profiles");
+    if (!profiles.length) {
+      adminProfilesList.innerHTML = `<p class="muted">No profiles submitted yet.</p>`;
+      return;
+    }
+    adminProfilesList.innerHTML = profiles
+      .map(
+        (p) => `
+        <div class="row-card">
+          <div>
+            <strong>${escapeHtml(p.org_name)}</strong>
+            <span class="badge">${escapeHtml(p.role)}</span>
+            <span class="badge ${p.status === "verified" ? "" : p.status === "rejected" ? "blocked" : "unapproved"}">${escapeHtml(p.status)}</span>
+            <div class="muted">${escapeHtml(p.registration_type)}: ${escapeHtml(p.registration_number)} · Contact: ${escapeHtml(p.contact_person)}</div>
+            <div class="muted">${escapeHtml(p.address)}${p.rejection_reason ? ` · Rejected: ${escapeHtml(p.rejection_reason)}` : ""}</div>
+          </div>
+          <div class="card-actions">
+            ${p.status !== "verified" ? `<button class="btn primary" onclick="verifyProfile(${p.user_id})">Verify</button>` : ""}
+            ${p.status !== "rejected" ? `<button class="btn danger" onclick="rejectProfile(${p.user_id})">Reject</button>` : ""}
+          </div>
+        </div>`
+      )
+      .join("");
+  } catch (err) {
+    adminProfilesList.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+  }
+}
+
+window.verifyProfile = async (userId) => {
+  try {
+    await api(`/api/admin/profiles/${userId}/verify`, { method: "POST" });
+    showToast(`Profile for user #${userId} verified.`);
+    await loadUsers();
+    await loadAdminProfiles();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+window.rejectProfile = async (userId) => {
+  const reason = prompt("Reason for rejecting this profile (required):");
+  if (!reason || !reason.trim()) return;
+  try {
+    await api(`/api/admin/profiles/${userId}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason: reason.trim() }),
+    });
+    showToast(`Profile for user #${userId} rejected.`);
+    await loadUsers();
+    await loadAdminProfiles();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+// Tabs & Events
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(btn.dataset.tab).classList.add("active");
+    if (btn.dataset.tab === "historyTab") loadHistory();
+    if (btn.dataset.tab === "myListingsTab") loadMyListings();
+    if (btn.dataset.tab === "profileTab") loadProfile();
+    if (btn.dataset.tab === "adminTab") loadAdminProfiles();
+  });
+});
+
+userSelect.addEventListener("change", async () => {
+  currentUser = users.find((u) => String(u.id) === userSelect.value);
+  updateUserBadge();
+  await loadListings();
+  await loadHistory();
+  await loadProfile();
+  await loadAdminProfiles();
+});
+
+document.getElementById("refreshBtn").onclick = () => { loadListings(); loadStats(); };
+document.getElementById("refreshHistoryBtn").onclick = loadHistory;
+document.getElementById("refreshAdminBtn").onclick = loadUsers;
+const refreshProfilesBtn = document.getElementById("refreshProfilesBtn");
+if (refreshProfilesBtn) refreshProfilesBtn.onclick = loadAdminProfiles;
+if (refreshMyListingsBtn) refreshMyListingsBtn.onclick = loadMyListings;
+
+(async function init() {
+  await loadUsers();
+  await loadListings();
+  await loadStats();
+  await loadMyListings();
+  await loadProfile();
+  startCountdownTick();
+})();
