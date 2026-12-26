@@ -32,6 +32,7 @@
     <button class="tab active" data-tab="listingsTab">Live Listings</button>
     <button class="tab" data-tab="postTab" id="postTabBtn">Post Surplus</button>
     <button class="tab" data-tab="historyTab">History & Claims</button>
+    <button class="tab" data-tab="profileTab" id="profileTabBtn">Profile</button>
     <button class="tab" data-tab="adminTab" id="adminTabBtn">Admin Panel</button>
   </nav>
 
@@ -102,7 +103,27 @@
           <label>Pickup location *
             <input type="text" name="location" placeholder="e.g. Central Canteen, Gate 2" required />
           </label>
+          <div class="form-row">
+            <label>Category
+              <select name="category">
+                <option value="cooked">Cooked</option>
+                <option value="uncooked">Uncooked</option>
+              </select>
+            </label>
+            <label>Optional photo (JPEG/PNG, auto-resized < 200 KB)
+              <input type="file" id="postPhotoInput" accept="image/jpeg,image/png" />
+            </label>
+          </div>
 
+          <div class="form-row">
+            <label>Pickup start (optional)
+              <input type="datetime-local" name="pickup_start" />
+            </label>
+            <label>Hard expiry (optional)
+              <input type="datetime-local" name="expires_at" />
+            </label>
+          </div>
+          <div id="postPhotoPreview" class="muted" style="font-size: 0.85rem; margin-bottom: 10px;"></div>
           <fieldset class="checklist-fieldset">
             <legend>Safety checklist</legend>
             <p class="muted checklist-help">Tick every item. All are required before publishing.</p>
@@ -137,7 +158,37 @@
       <h3 style="margin-top: 24px;">Audit Event Log</h3>
       <div id="eventsList" class="stack"></div>
     </section>
+     <!-- PROFILE (CANTEEN & AGENCY) -->
+    <section id="profileTab" class="tab-panel">
+      <div class="card form-card">
+        <div class="section-header" style="margin-bottom: 12px;">
+          <div>
+            <h2>Verification Profile</h2>
+            <p class="muted">Manual admin review of typed details (not a government check).</p>
+          </div>
+          <span id="profileStatusBadge" class="badge"></span>
+        </div>
 
+        <div id="profileRejectionNote" class="form-error hidden" style="margin-bottom: 12px;"></div>
+
+        <form id="profileForm">
+          <label>Organization name *
+            <input type="text" name="org_name" maxlength="200" placeholder="e.g. Central Canteen" required />
+          </label>
+          <label id="regNumLabel">Registration number *
+            <input type="text" name="registration_number" maxlength="200" placeholder="e.g. FSSAI-123" required />
+          </label>
+          <label>Contact person *
+            <input type="text" name="contact_person" maxlength="200" placeholder="e.g. A. Person" required />
+          </label>
+          <label>Address *
+            <input type="text" name="address" maxlength="200" placeholder="e.g. 12 Lane, Town" required />
+          </label>
+          <div id="profileError" class="form-error hidden"></div>
+          <button type="submit" class="btn primary">Save Profile</button>
+        </form>
+      </div>
+    </section>
     <!-- ADMIN PANEL -->
     <section id="adminTab" class="tab-panel">
       <div class="section-header">
@@ -148,6 +199,14 @@
         <button id="refreshAdminBtn" class="btn secondary">Refresh Users</button>
       </div>
       <div id="adminUsersList" class="stack"></div>
+      <div class="section-header" style="margin-top: 28px;">
+        <div>
+          <h2>Verification Queue</h2>
+          <p class="muted">Review canteen and agency profiles. Pending appear first.</p>
+        </div>
+        <button id="refreshProfilesBtn" class="btn secondary">Refresh Queue</button>
+      </div>
+      <div id="adminProfilesList" class="stack"></div>
     </section>
   </main>
 
