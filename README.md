@@ -71,6 +71,14 @@ expire at `pickup_deadline`. An optional photo (JPEG or PNG data URL, at most
 200 KB, signature checked) is stored in SQLite and served at
 `GET /api/listings/<id>/photo`. Older databases are migrated in place on start.
 
+## Safety badge
+Every listing carries `safety_badge` (`"not_verified"` or `null`),
+`safety_reasons` and `donor_details_reviewed`, computed at read time. A listing
+is `not_verified` when its canteen has no profile, the profile is not verified,
+or the listing has no accepted checklist. PlateRelay does not certify food
+safety: reviewing donor details is not a food inspection, and the API never
+labels food "safe". Listings from blocked canteens are hidden and cannot be claimed.
+
 ## Verification profiles
 Canteens and agencies keep a profile (organisation name, FSSAI or NGO
 registration number, contact person, address). Verification is a **manual admin

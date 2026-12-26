@@ -36,10 +36,28 @@ No header needed.
 Seeded demo ids: 1 admin, 2-3 approved canteens, 4 unapproved canteen, 5-6 agencies.
 
 ## GET /api/notice
-No header needed. Show this next to the listings.
+No header needed. Show this on every screen.
 ```json
-{"notice": "PlateRelay does not certify food safety. Canteens are responsible for safe storage and accurate allergen information; agencies should check food before distributing it."}
+{"notice": "PlateRelay does not certify food safety. Reviewing donor details is a manual check of typed registration details, not a food inspection. Canteens are responsible for safe storage and accurate allergen information; agencies should check food before distributing it."}
 ```
+
+## Safety badge (on every listing)
+Every listing object in every response (`GET /api/listings`, `POST /api/listings`,
+`GET /api/my/listings`, and `listing` inside the claim response) includes:
+```json
+{"safety_badge": "not_verified", "safety_reasons": ["donor_profile_pending"], "donor_details_reviewed": false}
+```
+- `safety_badge` is `"not_verified"` when there is at least one reason, otherwise `null`.
+  `null` means only "no caution reasons", **never** that the food is safe. The API never
+  returns a "safe" or "safety verified" status.
+- `safety_reasons` (computed at read time, in this order):
+  `donor_profile_missing` (canteen has no profile), `donor_profile_pending` or
+  `donor_profile_rejected` (profile not verified), `checklist_not_accepted`
+  (listing has no accepted checklist, e.g. rows created before the checklist existed).
+- `donor_details_reviewed` is `true` only when an admin has verified the canteen's typed
+  profile details. That is not a food inspection.
+Because it is computed per request, editing or re-verifying a profile changes the badge
+on that canteen's existing listings immediately.
 
 ## GET /api/safety-checklist
 No header needed. Returns the checklist a canteen must confirm before posting, plus the
@@ -115,8 +133,8 @@ Public (no header, so it works in an `<img src>`). Returns the stored image byte
 Listing JSON only ever carries `photo_url` (this path, or `null`), never the image data.
 
 ## GET /api/listings
-No header needed. Returns only `available` listings, earliest `pickup_deadline`
-first. Listings past their deadline are marked `expired` first and so are not
+No header needed. Returns only `available` listings from canteens that are not
+blocked, earliest `pickup_deadline` first. Listings past their deadline are marked `expired` first and so are not
 returned. Each item has the same shape as the POST response.
 ```json
 [ { "id": 1, "food_name": "Vegetable biryani", "status": "available", "...": "..." } ]
@@ -139,14 +157,15 @@ Approved, unblocked agency only. Body: none.
 The `pickup_code` is returned only here and in the claiming agency's own
 `/api/history` `claims`. `409` if not available, past deadline, already claimed
 (including when two agencies race: exactly one gets 201), or this agency
-previously missed the listing.
+previously missed the listing, or the listing's canteen is blocked.
 
 ## POST /api/listings/{id}/pickup
 Owning canteen only. Body: `{"code": "4821"}` -> `200 {"id": 1, "status": "collected"}`.
 `400` if code is not 4 digits, `403` if wrong code or not the owner, `409` if the listing is not claimed or the pickup window has not opened (`now < pickup_start`).
 
 ## POST /api/listings/{id}/missed
-Owning canteen only, listing must be `claimed`. Body: none.
+Owning canteen only, listing must be `claimed`. Body: none. `409` before
+`pickup_start` (the window has not opened, so it cannot have been missed).
 `200 {"id": 1, "status": "available"}` if before the deadline, else `"expired"`.
 The claim is marked `missed` and that agency cannot reclaim this listing.
 
