@@ -136,8 +136,7 @@ function renderListings() {
           </div>
 
           <div class="card-actions">
-            ${isAgency ? `<button class="btn primary" onclick="openClaimModal(${l.id}, '${escapeHtml(l.food_name)}')">Claim Food</button>` : ""}
-            ${isOwner ? `<button class="btn danger" onclick="cancelListing(${l.id})">Cancel Listing</button>` : ""}
+         ${isAgency ? `<button class="btn primary" onclick="openClaimModal(${l.id}, this.closest('.card').querySelector('.card-title').textContent)">Claim Food</button>` : ""}            ${isOwner ? `<button class="btn danger" onclick="cancelListing(${l.id})">Cancel Listing</button>` : ""}
           </div>
         </article>
       `;
