@@ -1,0 +1,41 @@
+CREATE TABLE IF NOT EXISTS users (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    name     TEXT NOT NULL,
+    role     TEXT NOT NULL CHECK (role IN ('canteen','agency','admin')),
+    approved INTEGER NOT NULL DEFAULT 0,
+    blocked  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS listings (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    canteen_id      INTEGER NOT NULL REFERENCES users(id),
+    food_name       TEXT NOT NULL,
+    quantity        TEXT NOT NULL,
+    diet            TEXT NOT NULL CHECK (diet IN ('veg','non-veg')),
+    allergens       TEXT NOT NULL DEFAULT '[]',   -- JSON array of strings
+    prepared_at     TEXT NOT NULL,                -- UTC ISO 8601
+    pickup_deadline TEXT NOT NULL,                -- UTC ISO 8601
+    location        TEXT NOT NULL,
+    status          TEXT NOT NULL DEFAULT 'available'
+        CHECK (status IN ('available','claimed','collected','expired','cancelled')),
+    created_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_listings_status_deadline ON listings(status, pickup_deadline);
+
+CREATE TABLE IF NOT EXISTS claims (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    listing_id INTEGER NOT NULL REFERENCES listings(id),
+    agency_id  INTEGER NOT NULL REFERENCES users(id),
+    status     TEXT NOT NULL DEFAULT 'active'
+        CHECK (status IN ('active','collected','missed','cancelled')),
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS events (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    listing_id INTEGER REFERENCES listings(id),
+    actor_id   INTEGER REFERENCES users(id),
+    type       TEXT NOT NULL,
+    detail     TEXT,
+    created_at TEXT NOT NULL
+);
