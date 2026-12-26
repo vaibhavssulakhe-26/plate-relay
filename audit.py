@@ -26,6 +26,8 @@ DEFAULT_EVENT_META = {
     "claim_conflict": ("CLAIMED", "CLAIMED", "Competing claim blocked by atomic lock"),
     "collected": ("CLAIMED", "PICKED_UP", "Handover confirmed using 4-digit code"),
     "missed": ("CLAIMED", "RELISTED", "Pickup missed"),
+    "relisted": ("EXPIRED", "OPEN", "Batch relisted after missed pickup"),
+    "recovery_expired": ("EXPIRED", "EXPIRED", "Batch marked expired after missed pickup"),
     "released": ("CLAIMED", "RELISTED", "Claim released by agency"),
     "cancelled": ("OPEN", "REMOVED", "Listing removed by donor canteen"),
     "listing_expired": ("OPEN", "EXPIRED", "Pickup deadline reached"),

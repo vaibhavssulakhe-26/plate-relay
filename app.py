@@ -13,6 +13,7 @@ from flask import Flask, g, jsonify, request, send_from_directory
 import audit
 import clock
 import db
+import recovery
 import rules
 import seed as seed_mod
 
@@ -150,6 +151,9 @@ def create_app(db_path=None, samples=None):
             "expires_at": r["expires_at"] or r["pickup_deadline"],
             "photo_url": "/api/listings/%d/photo" % r["id"] if r["has_photo"] else None,
             "is_sample": bool(r["is_sample"]),
+            "relist_count": int(r["relist_count"] or 0),
+            "recovery_status": r["recovery_status"],
+            "last_recovery_reason": r["last_recovery_reason"],
             **safety_fields(r),
         }
 
@@ -550,8 +554,30 @@ def create_app(db_path=None, samples=None):
             raise ApiError(409, "Listing is not claimed")
         if listing["pickup_start"] and db.iso(db.utcnow()) < listing["pickup_start"]:
             raise ApiError(409, "Pickup window has not opened yet (opens %s)" % listing["pickup_start"])
+        raw_reason = body_dict().get("reason")
+        if raw_reason is not None and (not isinstance(raw_reason, str) or not raw_reason.strip()):
+            raise ApiError(400, "Validation failed", {"reason": "must be a non-empty string when provided"})
+        reason_text = raw_reason.strip() if isinstance(raw_reason, str) else None
         c = conn()
-        new = close_claim(c, listing, claim, "missed")
+        new = close_claim(c, listing, claim, "missed", reason_text)
+        now_dt = db.utcnow(c)
+        now_iso = db.iso(now_dt)
+        if new == "available":
+            relist_reason = reason_text or "Pickup marked missed by donor; batch reopened for claim"
+            c.execute(
+                "UPDATE listings SET relist_count = relist_count + 1, recovery_status = 'relisted', "
+                "last_recovery_reason = ? WHERE id = ?",
+                (relist_reason, lid),
+            )
+            audit_reason = relist_reason
+        else:
+            expires_iso = listing["expires_at"] or listing["pickup_deadline"]
+            rec_status = "pending_recovery" if expires_iso > now_iso else "expired_final"
+            audit_reason = reason_text or "Pickup marked missed past deadline; batch expired"
+            c.execute(
+                "UPDATE listings SET recovery_status = ?, last_recovery_reason = ? WHERE id = ?",
+                (rec_status, audit_reason, lid),
+            )
         db.log_event(
             c,
             "missed",
@@ -562,14 +588,62 @@ def create_app(db_path=None, samples=None):
             new_status="RELISTED" if new == "available" else "EXPIRED",
             actor_role=user["role"],
             actor_name=user["name"],
-            reason=(
-                "Pickup marked missed by donor; batch reopened for claim"
-                if new == "available"
-                else "Pickup marked missed past deadline; batch expired"
-            ),
+            reason=audit_reason,
         )
         c.commit()
-        return jsonify(id=lid, status=new)
+        updated = c.execute("SELECT relist_count, recovery_status FROM listings WHERE id = ?", (lid,)).fetchone()
+        return jsonify(
+            id=lid,
+            status=new,
+            relist_count=int(updated["relist_count"] or 0),
+            recovery_status=updated["recovery_status"],
+        )
+
+    # ---- missed-pickup & no-show recovery flow -------------------------
+    @app.get("/api/recovery")
+    def get_recovery_queue():
+        user = current_user()
+        if user["role"] not in ("canteen", "admin"):
+            raise ApiError(403, "Only canteens and admins can access no-show recovery")
+        c = conn()
+        rules.expire_listings(c)
+        return jsonify(recovery.list_recovery_cases(c, user))
+
+    @app.post("/api/listings/<int:lid>/recover")
+    def recover_missed_listing(lid):
+        user = current_user()
+        if user["role"] not in ("canteen", "admin"):
+            raise ApiError(403, "Only canteens and admins can recover missed listings")
+        listing = get_listing(lid)
+        if user["role"] == "canteen" and listing["canteen_id"] != user["id"]:
+            raise ApiError(403, "Not your listing")
+        data = body_dict()
+        action = data.get("action")
+        if action not in ("relist", "expire"):
+            raise ApiError(400, "Validation failed", {"action": "must be 'relist' or 'expire'"})
+        reason = data.get("reason")
+        if reason is not None and (not isinstance(reason, str) or not reason.strip()):
+            raise ApiError(400, "Validation failed", {"reason": "must be a non-empty string"})
+        new_deadline_dt = None
+        if data.get("new_pickup_deadline") is not None:
+            new_deadline_dt = parse_time(data["new_pickup_deadline"])
+            if new_deadline_dt is None:
+                raise ApiError(400, "Validation failed", {"new_pickup_deadline": "must be ISO 8601 with a UTC offset"})
+        c = conn()
+        try:
+            result = recovery.recover_listing(
+                c,
+                listing,
+                user,
+                action=action,
+                reason=reason,
+                new_deadline_dt=new_deadline_dt,
+            )
+        except ValueError as exc:
+            raise ApiError(400, str(exc))
+        except RuntimeError as exc:
+            raise ApiError(409, str(exc))
+        return jsonify(result)
 
     @app.post("/api/listings/<int:lid>/release")
     def release(lid):

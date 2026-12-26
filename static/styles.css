@@ -369,3 +369,24 @@ form input, form select { padding: 8px 10px; border: 1px solid var(--border); bo
     display: none !important;
   }
 }
+
+.recovery-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.recovery-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.recovery-reason-input {
+  flex: 1 1 240px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.88rem;
+}
+.badge.buffer-ok { background: #e6f6ec; color: #166534; }
+.badge.buffer-bad { background: #fee2e2; color: #991b1b; }

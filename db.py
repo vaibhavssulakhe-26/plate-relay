@@ -34,6 +34,9 @@ def init_db(path):
         "expires_at": "TEXT",
         "has_photo": "INTEGER NOT NULL DEFAULT 0",
         "is_sample": "INTEGER NOT NULL DEFAULT 0",
+        "relist_count": "INTEGER NOT NULL DEFAULT 0",
+        "recovery_status": "TEXT",
+        "last_recovery_reason": "TEXT",
     }
     for name, ddl in added.items():
         if name not in columns:

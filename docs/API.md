@@ -338,3 +338,26 @@ Requires `X-User-Id`. Accessible only to the owning canteen, collecting agency, 
 printable plain-text receipt; `?download=1` adds `Content-Disposition: attachment`.
 Receipts always include `non_certification_notice` ("not a food-safety certificate") and
 label synthetic sample records (`is_sample`, `sample_notice`).
+
+## Missed-Pickup & No-Show Recovery
+
+Claims past `pickup_deadline` (`pickup_window_end`) without collection are detected
+automatically against the active clock (`db.utcnow()` / simulated clock), marked
+`missed`, and staged for recovery (`recovery_status = "pending_recovery"` when time
+remains before `expires_at`, else `"expired_final"`).
+
+### GET /api/recovery
+Canteen (own listings) or admin (all listings); agencies get `403`. Runs overdue claim
+detection first and returns `pending` and `resolved` missed-pickup cases with
+`remaining_buffer_minutes`, `min_buffer_minutes` (`15`), `relist_count`, `max_relist_count`
+(`3`), `can_relist`, and `recommended_action` (`"relist"` or `"expire"`).
+
+### POST /api/listings/{id}/recover
+Owning canteen or admin (`403` otherwise; `409` if not an expired missed-pickup batch).
+Body: `{"action": "relist" | "expire", "reason": "...", "new_pickup_deadline": "..."}`.
+- `action: "relist"`: Reopens the listing as `available` (`OPEN` in the audit log) if at
+  least `15` minutes remain before `expires_at` and `relist_count < 3`, incrementing
+  `relist_count` and storing `last_recovery_reason` while keeping the no-show agency blocked.
+- `action: "expire"`: Finalizes the batch as `expired` (`EXPIRED` in the audit log) with
+  `recovery_status: "expired_final"`.
+Both paths append immutable transitions to Feature 9's audit log.

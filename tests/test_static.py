@@ -18,7 +18,7 @@ def test_index_serves_frontend(tmp_path):
     assert response.status_code == 200
     text = response.get_data(as_text=True)
     for marker in ("My Listings", "Available Surplus Food", "Post Surplus", "Safety checklist",
-                   "History & Claims", "Audit Trail & Receipts", "Admin Panel",
+                   "History & Claims", "No-Show Recovery", "Audit Trail & Receipts", "Admin Panel",
                    "Simulation Mode", "Jump to Expiry", "Reset Clock", "Load Demo Scenarios",
                    "Sample / Mock Data", "Export Demo Evidence", "Handover Receipt"):
         assert marker in text
@@ -38,6 +38,8 @@ def test_static_assets_are_served(client):
     assert "/api/audit" in js
     assert "/api/receipts" in js
     assert "/receipt" in js
+    assert "/api/recovery" in js
+    assert "/recover" in js
 
 
 def test_safety_checklist_api(client):

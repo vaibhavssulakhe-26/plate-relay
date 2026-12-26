@@ -90,6 +90,10 @@ const printReceiptBtn = document.getElementById("printReceiptBtn");
 const downloadReceiptJsonBtn = document.getElementById("downloadReceiptJsonBtn");
 const downloadReceiptTextBtn = document.getElementById("downloadReceiptTextBtn");
 const closeReceiptModal = document.getElementById("closeReceiptModal");
+const recoveryTabBtn = document.getElementById("recoveryTabBtn");
+const refreshRecoveryBtn = document.getElementById("refreshRecoveryBtn");
+const recoveryPendingList = document.getElementById("recoveryPendingList");
+const recoveryResolvedList = document.getElementById("recoveryResolvedList");
 
 let activeReceiptListingId = null;
 let activeReceiptData = null;
@@ -204,6 +208,9 @@ function renderListingBadges(l) {
   if (l.is_sample) {
     badges.push(`<span class="badge sample-tag">SAMPLE / MOCK DATA</span>`);
   }
+  if (l.relist_count > 0) {
+    badges.push(`<span class="badge" title="${escapeHtml(l.last_recovery_reason || "")}">Relisted (${l.relist_count}x)</span>`);
+  }
   if (l.safety_badge === "not_verified") {
     const detail = (l.safety_reasons || []).join(", ");
     badges.push(
@@ -245,7 +252,7 @@ async function loadClock() {
 }
 
 async function refreshAllViews() {
-  await Promise.all([loadListings(), loadStats(), loadMyListings(), loadHistory(), loadAuditAndReceipts()]);
+  await Promise.all([loadListings(), loadStats(), loadMyListings(), loadHistory(), loadAuditAndReceipts(), loadRecovery()]);
 }
 
 async function advanceClock(delta) {
@@ -1198,6 +1205,102 @@ if (printReceiptBtn) {
   };
 }
 
+// Missed-Pickup & No-Show Recovery Flow
+async function loadRecovery() {
+  if (!recoveryPendingList || !recoveryResolvedList) return;
+  if (!currentUser || !["canteen", "admin"].includes(currentUser.role)) {
+    if (recoveryTabBtn) recoveryTabBtn.textContent = "No-Show Recovery";
+    recoveryPendingList.innerHTML = `<div class="card"><p class="muted">Switch acting user to a Canteen or Admin to manage no-show recoveries.</p></div>`;
+    recoveryResolvedList.innerHTML = "";
+    return;
+  }
+  try {
+    const data = await api("/api/recovery");
+    const pending = data.pending || [];
+    const resolved = data.resolved || [];
+    if (recoveryTabBtn) {
+      recoveryTabBtn.textContent = pending.length
+        ? `No-Show Recovery (${pending.length})`
+        : "No-Show Recovery";
+    }
+    recoveryPendingList.innerHTML = pending.length
+      ? pending
+          .map((item) => {
+            const bufferBadge = item.can_relist
+              ? `<span class="badge buffer-ok">${item.remaining_buffer_minutes}m buffer before hard expiry — Eligible to Relist</span>`
+              : `<span class="badge buffer-bad">${item.remaining_buffer_minutes}m buffer — No Safe Buffer (Mark EXPIRED)</span>`;
+            const defaultReason = item.can_relist
+              ? `No-show by ${item.missed_claim.agency_name}; reopening remaining window`
+              : item.block_reason || "No remaining window buffer before hard expiry";
+            return `
+              <article class="card recovery-card">
+                <div class="card-top">
+                  <div>
+                    <div class="card-title">#${item.listing_id} ${escapeHtml(item.food_name)}</div>
+                    <div class="muted">${escapeHtml(item.canteen_name)} · ${escapeHtml(item.quantity)} · ${escapeHtml(item.location)}</div>
+                  </div>
+                  <div class="card-actions">
+                    ${item.is_sample ? `<span class="badge sample-tag">SAMPLE / MOCK DATA</span>` : ""}
+                    <span class="badge">${escapeHtml(item.status)}</span>
+                    <span class="badge">Relists: ${item.relist_count} / ${data.max_relist_count}</span>
+                  </div>
+                </div>
+                <div class="card-actions">${bufferBadge}</div>
+                <div class="meta">
+                  <span><strong>No-show agency:</strong> ${escapeHtml(item.missed_claim.agency_name)} (${escapeHtml(item.missed_claim.reason || "No-show past pickup_window_end")})</span>
+                  <span><strong>Window ended:</strong> ${new Date(item.pickup_deadline).toLocaleString()} · <strong>Hard expiry:</strong> ${new Date(item.expires_at).toLocaleString()}</span>
+                </div>
+                <div class="recovery-actions-row">
+                  <input type="text" class="recovery-reason-input" id="recReason-${item.listing_id}" value="${escapeHtml(defaultReason)}" placeholder="Recovery reason / notes" />
+                  ${item.can_relist ? `<button type="button" class="btn primary btn-sm" onclick="recoverBatch(${item.listing_id}, 'relist')">Relist as OPEN</button>` : ""}
+                  <button type="button" class="btn danger btn-sm" onclick="recoverBatch(${item.listing_id}, 'expire')">Mark EXPIRED</button>
+                </div>
+              </article>
+            `;
+          })
+          .join("")
+      : `<div class="card"><p class="muted">No pending missed-pickup cases right now.</p></div>`;
+
+    recoveryResolvedList.innerHTML = resolved.length
+      ? resolved
+          .map((item) => `
+            <div class="row-card">
+              <div>
+                <strong>#${item.listing_id} ${escapeHtml(item.food_name)}</strong>
+                ${item.is_sample ? `<span class="badge sample-tag">SAMPLE / MOCK DATA</span>` : ""}
+                <span class="badge">${escapeHtml(item.recovery_status || item.status)}</span>
+                <span class="badge">Relists: ${item.relist_count}</span>
+                <div class="muted">No-show: ${escapeHtml(item.missed_claim.agency_name)} · Decision note: ${escapeHtml(item.last_recovery_reason || "—")}</div>
+              </div>
+              <div class="muted">Status: ${escapeHtml(item.status)}</div>
+            </div>
+          `)
+          .join("")
+      : `<p class="muted">No prior recovery actions recorded yet.</p>`;
+  } catch (err) {
+    recoveryPendingList.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+  }
+}
+
+window.recoverBatch = async (listingId, action) => {
+  const input = document.getElementById(`recReason-${listingId}`);
+  const reason = input ? input.value.trim() : "";
+  try {
+    const res = await api(`/api/listings/${listingId}/recover`, {
+      method: "POST",
+      body: JSON.stringify({ action, ...(reason ? { reason } : {}) }),
+    });
+    showToast(
+      action === "relist"
+        ? `Batch #${listingId} relisted as OPEN (relist #${res.relist_count}).`
+        : `Batch #${listingId} marked EXPIRED.`
+    );
+    await refreshAllViews();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
 // Tabs & Events
 document.querySelectorAll(".tab").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -1207,11 +1310,14 @@ document.querySelectorAll(".tab").forEach((btn) => {
     document.getElementById(btn.dataset.tab).classList.add("active");
     if (btn.dataset.tab === "historyTab") loadHistory();
     if (btn.dataset.tab === "myListingsTab") loadMyListings();
+    if (btn.dataset.tab === "recoveryTab") loadRecovery();
     if (btn.dataset.tab === "auditTab") loadAuditAndReceipts();
     if (btn.dataset.tab === "profileTab") loadProfile();
     if (btn.dataset.tab === "adminTab") loadAdminProfiles();
   });
 });
+
+if (refreshRecoveryBtn) refreshRecoveryBtn.onclick = loadRecovery;
 
 if (auditBatchFilter) auditBatchFilter.addEventListener("change", loadAuditAndReceipts);
 if (auditTypeFilter) auditTypeFilter.addEventListener("change", loadAuditTrail);

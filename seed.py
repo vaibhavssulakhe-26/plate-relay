@@ -147,11 +147,13 @@ def _pick_actor(rows, preferred_name):
 
 def _insert_sample_listing(conn, *, canteen_id, food_name, quantity, diet, allergens,
                            category, location, prepared_at, pickup_start,
-                           pickup_deadline, expires_at, status, created_at):
+                           pickup_deadline, expires_at, status, created_at,
+                           recovery_status=None, last_recovery_reason=None):
     cur = conn.execute(
         "INSERT INTO listings (canteen_id, food_name, quantity, diet, allergens, prepared_at,"
         " pickup_deadline, location, checklist_accepted, status, created_at, category, pickup_start,"
-        " expires_at, is_sample) VALUES (?,?,?,?,?,?,?,?,1,?,?,?,?,?,1)",
+        " expires_at, is_sample, recovery_status, last_recovery_reason) "
+        "VALUES (?,?,?,?,?,?,?,?,1,?,?,?,?,?,1,?,?)",
         (
             canteen_id,
             food_name,
@@ -166,6 +168,8 @@ def _insert_sample_listing(conn, *, canteen_id, food_name, quantity, diet, aller
             category,
             db.iso(pickup_start),
             db.iso(expires_at),
+            recovery_status,
+            last_recovery_reason,
         ),
     )
     return cur.lastrowid
@@ -416,6 +420,8 @@ def seed_scenarios(conn_or_path, preset="all", reset_clock=True, clear_all=False
                 expires_at=now + timedelta(minutes=30),
                 status="expired",
                 created_at=now - timedelta(minutes=135),
+                recovery_status="pending_recovery",
+                last_recovery_reason="Sample no-show past pickup_window_end",
             )
             _insert_claim(
                 conn,

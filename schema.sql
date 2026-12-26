@@ -21,6 +21,9 @@ CREATE TABLE IF NOT EXISTS listings (
     expires_at      TEXT,                           -- UTC hard expiry, >= pickup_deadline
     has_photo       INTEGER NOT NULL DEFAULT 0,
     is_sample       INTEGER NOT NULL DEFAULT 0,
+    relist_count    INTEGER NOT NULL DEFAULT 0,
+    recovery_status TEXT,
+    last_recovery_reason TEXT,
     checklist_accepted INTEGER NOT NULL DEFAULT 0,  -- canteen confirmed safe storage + allergens listed
     status          TEXT NOT NULL DEFAULT 'available'
         CHECK (status IN ('available','claimed','collected','expired','cancelled')),

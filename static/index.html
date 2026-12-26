@@ -59,6 +59,7 @@
     <button class="tab active" data-tab="listingsTab">Live Listings</button>
     <button class="tab" data-tab="postTab" id="postTabBtn">Post Surplus</button>
     <button class="tab" data-tab="historyTab">History & Claims</button>
+    <button class="tab" data-tab="recoveryTab" id="recoveryTabBtn">No-Show Recovery</button>
     <button class="tab" data-tab="auditTab" id="auditTabBtn">Audit Trail & Receipts</button>
     <button class="tab" data-tab="profileTab" id="profileTabBtn">Profile</button>
     <button class="tab" data-tab="adminTab" id="adminTabBtn">Admin Panel</button>
@@ -229,6 +230,23 @@
 
       <h3>Immutable State-Transition Audit Log</h3>
       <div id="auditEventsList" class="stack"></div>
+    </section>
+
+    <!-- NO-SHOW RECOVERY -->
+    <section id="recoveryTab" class="tab-panel">
+      <div class="section-header">
+        <div>
+          <h2>Missed-Pickup &amp; No-Show Recovery</h2>
+          <p class="muted">Detects claims past pickup_window_end without pickup via the active clock. Relist as OPEN only if a window buffer (&ge; 15m before hard expiry) remains; otherwise mark EXPIRED. PlateRelay does not certify food safety.</p>
+        </div>
+        <button type="button" id="refreshRecoveryBtn" class="btn secondary">Detect &amp; Refresh</button>
+      </div>
+
+      <h3>Pending No-Show Cases</h3>
+      <div id="recoveryPendingList" class="stack" style="margin-bottom: 24px;"></div>
+
+      <h3>Recovery History</h3>
+      <div id="recoveryResolvedList" class="stack"></div>
     </section>
 
      <!-- PROFILE (CANTEEN & AGENCY) -->

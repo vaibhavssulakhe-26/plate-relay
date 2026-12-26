@@ -104,5 +104,12 @@ details, donor/receiver labels, donor self-checklist confirmation status, handov
 timestamps, and an explicit non-certification notice (not a food-safety certificate). The
 **Audit Trail & Receipts** tab provides batch/event filtering and one-click evidence export.
 
+## Missed-pickup & no-show recovery
+Claims past `pickup_deadline` (`pickup_window_end`) without pickup confirmation are detected
+automatically via the active/simulated clock (`rules.py` and `recovery.py`) and surfaced in
+the **No-Show Recovery** tab. Donors or admins can **Relist as OPEN** (up to 3 times, keeping
+the no-show agency blocked) when at least 15 minutes remain before `expires_at`, or **Mark
+EXPIRED** when no safe window buffer remains; all recovery decisions append to the audit log.
+
 ## AI assistance
 AI coding tools helped write code, tests and docs.
