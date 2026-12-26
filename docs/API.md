@@ -181,3 +181,43 @@ actions plus canteen/system events on listings it claimed. Admin: everything.
 Event types: `listing_created`, `claimed`, `collected`, `missed`, `released`,
 `cancelled`, `listing_expired`, `user_approved`, `user_blocked`.
 `pickup_code` appears in `claims` only for the claiming agency.
+
+## Verification profiles
+Canteens (donors) and agencies (receivers) each have one profile. Verification
+is a **manual admin review of typed details, not a government check**. No file
+uploads and no phone numbers. Registration details are never returned by any
+listing, history, user or stats endpoint, only by the endpoints below.
+Posting and claiming stay gated on `approved`, so details are never resent.
+
+### GET /api/profile
+Own profile (canteen or agency; admin gets `403`). `404` if none yet.
+```json
+{"user_id": 4, "org_name": "Unapproved Canteen", "registration_type": "FSSAI",
+ "registration_number": "FSSAI-123", "contact_person": "A. Person",
+ "address": "12 Lane, Town", "status": "pending", "rejection_reason": null,
+ "updated_at": "2026-12-27T05:00:00Z", "approved": false}
+```
+`registration_type` is set by role (`FSSAI` for canteens, `NGO registration` for agencies).
+`status` is `pending`, `verified` or `rejected`.
+
+### PUT /api/profile
+Body: `org_name`, `registration_number`, `contact_person`, `address` (non-empty
+strings, max 200 chars each). Creates or updates the caller's own profile.
+If anything changed (or it is new) the profile becomes `pending`, the reason is
+cleared and **`approved` is set to 0**, so posting/claiming is blocked until an admin
+verifies it. Re-saving identical details changes nothing. `400` with `fields` on bad input.
+
+### GET /api/admin/profiles
+Admin only. Optional `?status=pending|verified|rejected`. Pending first. Each item is
+a profile plus `user_name`, `role`, `blocked`.
+
+### POST /api/admin/profiles/{user_id}/verify
+Admin only. Sets status `verified` and `approved = 1`. Returns the profile. `404` if none.
+
+### POST /api/admin/profiles/{user_id}/reject
+Admin only. Body: `{"reason": "Number unreadable"}` (required, else `400`). Sets
+status `rejected`, stores the reason (shown to the user in `GET /api/profile`) and `approved = 0`.
+
+Demo data: approved demo users get fake verified profiles with `DEMO-` registration
+numbers (added on startup, also to an existing database). The unapproved demo
+canteen (id 4) has none, so you can show the submit-then-verify flow.

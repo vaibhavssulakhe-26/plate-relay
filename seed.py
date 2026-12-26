@@ -15,6 +15,21 @@ DEMO_USERS = [
 ]
 
 
+def seed_profiles(conn):
+    """Fake verified profiles (DEMO- numbers) for approved canteens/agencies lacking one."""
+    rows = conn.execute(
+        "SELECT id, name, role FROM users WHERE approved = 1 AND role IN ('canteen','agency') "
+        "AND id NOT IN (SELECT user_id FROM profiles)").fetchall()
+    for u in rows:
+        kind = "FSSAI" if u["role"] == "canteen" else "NGO registration"
+        number = "DEMO-%s-%04d" % ("FSSAI" if u["role"] == "canteen" else "NGO", u["id"])
+        conn.execute(
+            "INSERT INTO profiles (user_id, org_name, registration_type, registration_number, contact_person,"
+            " address, status, updated_at) VALUES (?,?,?,?,?,?, 'verified', ?)",
+            (u["id"], u["name"], kind, number, "Demo Contact", "1 Demo Street, Demo City", db.iso(db.utcnow())))
+    conn.commit()
+
+
 def seed(path):
     conn = db.connect(path)
     if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
@@ -22,6 +37,7 @@ def seed(path):
             "INSERT INTO users (name, role, approved, blocked) VALUES (?,?,?,?)", DEMO_USERS
         )
         conn.commit()
+    seed_profiles(conn)
     conn.close()
 
 SAMPLES = [

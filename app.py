@@ -400,6 +400,114 @@ def create_app(db_path=None, samples=None):
             "LEFT JOIN users ag ON ag.id = cl.agency_id " + where + "ORDER BY l.id DESC", args).fetchall()
         return jsonify([dict(listing_json(r), claimed_by_name=r["claimed_by_name"]) for r in rows])
 
+    # ---- verification profiles -------------------------------------------
+    # Verification is a manual admin review of typed details, not a government check.
+    PROFILE_FIELDS = ("org_name", "registration_number", "contact_person", "address")
+
+    def profile_json(p, approved):
+        return {"user_id": p["user_id"], "org_name": p["org_name"],
+                "registration_type": p["registration_type"],
+                "registration_number": p["registration_number"],
+                "contact_person": p["contact_person"], "address": p["address"],
+                "status": p["status"], "rejection_reason": p["rejection_reason"],
+                "updated_at": p["updated_at"], "approved": bool(approved)}
+
+    def own_profile_user():
+        user = current_user()
+        if user["role"] not in ("canteen", "agency"):
+            raise ApiError(403, "Only canteens and agencies have profiles")
+        return user
+
+    @app.get("/api/profile")
+    def get_profile():
+        user = own_profile_user()
+        p = conn().execute("SELECT * FROM profiles WHERE user_id = ?", (user["id"],)).fetchone()
+        if p is None:
+            raise ApiError(404, "No profile yet")
+        return jsonify(profile_json(p, user["approved"]))
+
+    @app.put("/api/profile")
+    def put_profile():
+        user = own_profile_user()
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise ApiError(400, "Body must be a JSON object")
+        errors, vals = {}, {}
+        for f in PROFILE_FIELDS:
+            v = data.get(f)
+            if not isinstance(v, str) or not v.strip() or len(v.strip()) > 200:
+                errors[f] = "required non-empty string, at most 200 characters"
+            else:
+                vals[f] = v.strip()
+        if errors:
+            raise ApiError(400, "Validation failed", errors)
+        kind = "FSSAI" if user["role"] == "canteen" else "NGO registration"
+        c = conn()
+        old = c.execute("SELECT * FROM profiles WHERE user_id = ?", (user["id"],)).fetchone()
+        if old is not None and all(old[f] == vals[f] for f in PROFILE_FIELDS):
+            return jsonify(profile_json(old, user["approved"]))  # nothing changed: keep status/approval
+        now = db.iso(db.utcnow())
+        c.execute(
+            "INSERT INTO profiles (user_id, org_name, registration_type, registration_number, contact_person,"
+            " address, status, rejection_reason, updated_at) VALUES (?,?,?,?,?,?, 'pending', NULL, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET org_name=excluded.org_name, "
+            "registration_number=excluded.registration_number, contact_person=excluded.contact_person, "
+            "address=excluded.address, status='pending', rejection_reason=NULL, updated_at=excluded.updated_at",
+            (user["id"], vals["org_name"], kind, vals["registration_number"], vals["contact_person"],
+             vals["address"], now))
+        c.execute("UPDATE users SET approved = 0 WHERE id = ?", (user["id"],))
+        db.log_event(c, "profile_submitted", actor_id=user["id"])
+        c.commit()
+        p = c.execute("SELECT * FROM profiles WHERE user_id = ?", (user["id"],)).fetchone()
+        return jsonify(profile_json(p, False))
+
+    def require_admin():
+        user = current_user()
+        if user["role"] != "admin":
+            raise ApiError(403, "Admin only")
+        return user
+
+    @app.get("/api/admin/profiles")
+    def admin_profiles():
+        require_admin()
+        status = request.args.get("status")
+        if status is not None and status not in ("pending", "verified", "rejected"):
+            raise ApiError(400, "status must be pending, verified or rejected")
+        rows = conn().execute(
+            "SELECT p.*, u.name AS user_name, u.role, u.approved, u.blocked FROM profiles p "
+            "JOIN users u ON u.id = p.user_id WHERE (? IS NULL OR p.status = ?) "
+            "ORDER BY (p.status = 'pending') DESC, p.updated_at DESC, p.user_id", (status, status)).fetchall()
+        return jsonify([dict(profile_json(r, r["approved"]), user_name=r["user_name"], role=r["role"],
+                             blocked=bool(r["blocked"])) for r in rows])
+
+    def review_profile(uid, status, reason=None):
+        admin = require_admin()
+        c = conn()
+        cur = c.execute("UPDATE profiles SET status = ?, rejection_reason = ?, updated_at = ? WHERE user_id = ?",
+                        (status, reason, db.iso(db.utcnow()), uid))
+        if cur.rowcount != 1:
+            c.rollback()
+            raise ApiError(404, "Profile not found")
+        c.execute("UPDATE users SET approved = ? WHERE id = ?", (1 if status == "verified" else 0, uid))
+        db.log_event(c, "profile_" + status, actor_id=admin["id"], detail=f"user {uid}")
+        c.commit()
+        p = c.execute("SELECT * FROM profiles WHERE user_id = ?", (uid,)).fetchone()
+        approved = c.execute("SELECT approved FROM users WHERE id = ?", (uid,)).fetchone()[0]
+        return jsonify(profile_json(p, approved))
+
+    @app.post("/api/admin/profiles/<int:uid>/verify")
+    def verify_profile(uid):
+        require_admin()
+        return review_profile(uid, "verified")
+
+    @app.post("/api/admin/profiles/<int:uid>/reject")
+    def reject_profile(uid):
+        require_admin()
+        reason = body_dict().get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ApiError(400, "Validation failed", {"reason": "required non-empty string"})
+        return review_profile(uid, "rejected", reason.strip())
+
     @app.get("/api/history")
     def history():
         user = current_user()

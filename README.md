@@ -63,5 +63,13 @@ Open http://127.0.0.1:8000/ (gunicorn) or http://127.0.0.1:5000/ (dev server) fo
 dashboard. Set `PLATERELAY_DB` to change the SQLite file (default `platerelay.db`).
 API reference: [docs/API.md](docs/API.md). The frontend lives in `static/`.
 
+## Verification profiles
+Canteens and agencies keep a profile (organisation name, FSSAI or NGO
+registration number, contact person, address). Verification is a **manual admin
+review of typed details, not a government check**: no uploads, no phone numbers,
+and nothing is looked up against any official register. Changing details resets
+the profile to pending and removes approval until an admin verifies it again.
+Demo users get fake `DEMO-` profiles; see [docs/API.md](docs/API.md).
+
 ## AI assistance
 AI coding tools helped write code, tests and docs.

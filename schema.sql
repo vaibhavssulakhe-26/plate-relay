@@ -44,3 +44,16 @@ CREATE TABLE IF NOT EXISTS events (
     detail     TEXT,
     created_at TEXT NOT NULL
 );
+
+-- One verification profile per canteen/agency. Verification is a manual admin review of typed details.
+CREATE TABLE IF NOT EXISTS profiles (
+    user_id             INTEGER PRIMARY KEY REFERENCES users(id),
+    org_name            TEXT NOT NULL,
+    registration_type   TEXT NOT NULL CHECK (registration_type IN ('FSSAI','NGO registration')),
+    registration_number TEXT NOT NULL,
+    contact_person      TEXT NOT NULL,
+    address             TEXT NOT NULL,
+    status              TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','verified','rejected')),
+    rejection_reason    TEXT,
+    updated_at          TEXT NOT NULL
+);
