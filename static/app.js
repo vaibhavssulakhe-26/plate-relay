@@ -188,6 +188,18 @@ function renderListingBadges(l) {
   return badges.join(" ");
 }
 
+
+function renderSafetyBadge(item) {
+  if (item.safety_badge === "not_verified") {
+    const reasons = (item.safety_reasons || []).join(", ").replace(/_/g, " ");
+    return `<span class="badge unapproved" title="${escapeHtml(reasons)}">Not verified${reasons ? `: ${escapeHtml(reasons)}` : ""}</span>`;
+  }
+  if (item.donor_details_reviewed) {
+    return `<span class="badge" title="Admin reviewed typed registration details (not a food inspection)">Donor details reviewed</span>`;
+  }
+  return "";
+}
+
 function updateUserBadge() {
   if (!currentUser) {
     userBadge.textContent = "";
@@ -725,6 +737,7 @@ function renderMyListings(rows) {
         ${extraBadges}
         <span class="badge">${escapeHtml(row.status)}</span>
         ${row.checklist_accepted ? `<span class="badge">Safety checklist accepted</span>` : `<span class="badge unapproved">Safety checklist not accepted</span>`}
+        ${renderSafetyBadge(row)}
         ${row.claimed_by_name ? `<span class="badge">Claimed by ${escapeHtml(row.claimed_by_name)}</span>` : ""}
       </div>
     </div>`;
