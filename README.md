@@ -33,7 +33,14 @@ authentication.**
 
 ## Frontend
 
-Open `/` (served by the same Flask app) for the dashboard:
+Open `/` (served by the same Flask app) for the public homepage:
+
+- **Homepage** — hero, a self-contained CSS-3D cloche scene, live impact cards,
+  how-it-works preview, safety notice and calls to action. The dashboard is at `/app`.
+  Live counts come from `/api/users` and `/api/stats`; cards without a matching
+  measurement are labelled `Demo figure`.
+
+The dashboard at `/app` keeps the original functionality:
 
 - **My listings** — role-scoped: canteens see all their listings with the agency that
   claimed or collected them; agencies see their claims with their own pickup code;
@@ -60,7 +67,8 @@ python3 -m venv .venv
 ```
 
 Open http://127.0.0.1:8000/ (gunicorn) or http://127.0.0.1:5000/ (dev server) for the
-dashboard. Set `PLATERELAY_DB` to change the SQLite file (default `platerelay.db`).
+homepage, and append `/app` for the dashboard. Set `PLATERELAY_DB` to change the SQLite
+file (default `platerelay.db`).
 API reference: [docs/API.md](docs/API.md). The frontend lives in `static/`.
 
 ## Pickup windows and photos

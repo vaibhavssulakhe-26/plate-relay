@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PlateRelay — Surplus Food Rescue</title>
+  <meta name="description" content="Plate-Relay is a trusted platform connecting verified food donors with NGOs and orphanages to rescue surplus food, reduce waste and nourish communities." />
+  <meta name="theme-color" content="#070b14" />
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/home.css" />
+  <script>
+  document.documentElement.classList.add("js");
+  window.setTimeout(function () {
+    document.querySelectorAll("[data-reveal]").forEach(function (el) {
+      el.classList.add("is-visible");
+    });
+  }, 2500);
+</script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header" data-header>
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="Plate-Relay home">
+        <svg class="brand__mark" viewBox="0 0 44 44" aria-hidden="true">
+          <defs>
+            <linearGradient id="prGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#ffb454" />
+              <stop offset="1" stop-color="#ff6b4a" />
+            </linearGradient>
+          </defs>
+          <rect width="44" height="44" rx="13" fill="url(#prGrad)" />
+          <path d="M11 27c0-7 5.6-11 11.5-11S32 20 32 27" fill="none" stroke="#141b26" stroke-width="2.4" stroke-linecap="round" />
+          <path d="M25 19l4 4-4 4" fill="none" stroke="#141b26" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="22" cy="27" r="2.4" fill="#141b26" />
+        </svg>
+        <span class="brand__text">
+          <span class="brand__name">Plate-Relay</span>
+          <span class="brand__tag">Surplus food, redelivered</span>
+        </span>
+      </a>
+
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" data-nav-toggle>
+        <span class="nav-toggle__bars" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="visually-hidden">Toggle navigation</span>
+      </button>
+
+      <nav class="primary-nav" id="primary-nav" aria-label="Primary">
+        <a href="/" aria-current="page">Home</a>
+        <a href="/how-it-works">How It Works</a>
+        <a href="/impact">Impact</a>
+        <a href="/about">About</a>
+        <a class="btn btn--small btn--primary nav-cta" href="/get-started">Get Started</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="hero__orb hero__orb--one" aria-hidden="true"></div>
+      <div class="hero__orb hero__orb--two" aria-hidden="true"></div>
+
+      <div class="container hero__inner">
+        <div class="hero__copy">
+          <p class="eyebrow hero__eyebrow">
+            <span class="eyebrow__dot" aria-hidden="true"></span>
+            Surplus Food • Safe Redistribution • Food for All
+          </p>
+
+          <h1 class="hero__title">
+            <span class="hero__brand">Plate-Relay</span>
+            <span class="hero__line">Turn Surplus Food</span>
+            <span class="hero__line">into <span class="hero__accent">New Smiles</span><span class="hero__period">.</span></span>
+          </h1>
+
+          <p class="hero__lede">
+            A trusted platform connecting verified food donors with NGOs and orphanages to rescue
+            surplus food, reduce waste and nourish communities.
+          </p>
+
+          <div class="hero__actions">
+            <a class="btn btn--primary btn--lg" href="/get-started">Get Started</a>
+            <a class="btn btn--ghost btn--lg" href="/how-it-works">Watch How It Works</a>
+          </div>
+
+          <ul class="hero__trust">
+            <li>Verified partners</li>
+            <li>Pickup windows</li>
+            <li>No food-safety certification</li>
+          </ul>
+        </div>
+
+        <div class="hero__stage">
+          <div class="scene" id="scene" role="img" aria-label="Interactive 3D diorama: a metallic cloche covers a plated meal on a wooden table, with a miniature canteen and an NGO building linked by a glowing amber relay path and a Plate-Relay delivery van.">
+            <div class="scene__wash" aria-hidden="true"></div>
+            <div class="scene__spot" aria-hidden="true"></div>
+
+            <svg class="scene__path" viewBox="0 0 1000 850" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+              <defs>
+                <linearGradient id="relayGradient" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0" stop-color="#ffb454" />
+                  <stop offset="0.5" stop-color="#ff6b4a" />
+                  <stop offset="1" stop-color="#ffb454" />
+                </linearGradient>
+                <filter id="relayGlow" x="-50%" y="-50%" width="200%" height="200%">
+                  <feGaussianBlur stdDeviation="7" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+              <path class="path-track" d="M70 700 C280 320 720 320 930 700" fill="none" stroke="rgba(255,180,84,0.16)" stroke-width="2" />
+              <path class="path-flow" d="M70 700 C280 320 720 320 930 700" fill="none" stroke="url(#relayGradient)" stroke-width="3" stroke-linecap="round" filter="url(#relayGlow)" vector-effect="non-scaling-stroke" />
+              <circle class="path-pulse" cx="500" cy="470" r="7" fill="#ffd08a" />
+              <circle class="path-node path-node--start" cx="70" cy="700" r="8" fill="#0b1220" stroke="#ffb454" stroke-width="3" />
+              <circle class="path-node path-node--end" cx="930" cy="700" r="8" fill="#0b1220" stroke="#ff6b4a" stroke-width="3" />
+            </svg>
+
+            <div class="mini mini--donor" aria-hidden="true">
+              <div class="building">
+                <div class="building__roof"></div>
+                <div class="building__walls">
+                  <span class="window"></span>
+                  <span class="window"></span>
+                  <span class="door"></span>
+                </div>
+                <div class="awning"></div>
+              </div>
+              <span class="mini__label">Donor · Central Canteen</span>
+            </div>
+
+            <div class="mini mini--ngo" aria-hidden="true">
+              <div class="building building--ngo">
+                <div class="building__roof building__roof--dome"></div>
+                <div class="building__walls">
+                  <span class="window"></span>
+                  <span class="door"></span>
+                </div>
+              </div>
+              <span class="mini__label">Receiver · NGO / orphanage</span>
+            </div>
+
+            <div class="van" aria-hidden="true">
+              <div class="road"></div>
+              <div class="van__body"><span class="van__brand">PR</span><span class="van__label">Plate-Relay</span></div>
+              <div class="van__cab"></div>
+              <div class="van__wheel van__wheel--front"></div>
+              <div class="van__wheel van__wheel--rear"></div>
+            </div>
+
+            <div class="table" aria-hidden="true">
+              <div class="table__top"></div>
+              <div class="plate">
+                <div class="plate__rim"></div>
+                <div class="food">
+                  <span class="food__bowl"></span>
+                  <span class="food__rice"></span>
+                  <span class="food__roti"></span>
+                  <span class="food__garnish"></span>
+                </div>
+                <div class="steam"><i></i><i></i><i></i></div>
+                <div class="cloche">
+                  <div class="cloche__glass"></div>
+                  <div class="cloche__rim"><span>PR</span></div>
+                  <div class="cloche__knob"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="scene__badge"><span class="scene__pulse" aria-hidden="true"></span>Interactive 3D scene</div>
+          <p class="scene__hint" aria-hidden="true">Move to look around</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="impact" id="impact" aria-labelledby="impact-title">
+      <div class="container">
+        <div class="section-head" data-reveal>
+          <div class="section-head__copy">
+            <p class="eyebrow eyebrow--light">Impact</p>
+            <h2 id="impact-title">Real redistribution, measured where we can.</h2>
+          </div>
+          <p class="section-head__note">
+            Live numbers come from the Plate-Relay database. Where no measurement exists,
+            the card is labelled as a demo figure.
+          </p>
+        </div>
+
+        <div class="impact-grid" data-reveal>
+          <article class="metric-card">
+            <span class="metric-card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 11h16a8 8 0 0 1-16 0Z" />
+                <path d="M8 7.5c0-1.4 1-2.2 2-2.2s2 .8 2 2.2M14 7.5c0-1.4 1-2.2 2-2.2s2 .8 2 2.2" />
+              </svg>
+            </span>
+            <p class="metric-card__value">12,480</p>
+            <p class="metric-card__label">Meals Relayed</p>
+            <p class="metric-card__foot">
+              <span class="chip chip--demo">Demo figure</span>
+              <span>Illustrative total</span>
+            </p>
+          </article>
+
+          <article class="metric-card">
+            <span class="metric-card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l7 3v5c0 4.5-3 7.6-7 10-4-2.4-7-5.5-7-10V6l7-3Z" />
+                <path d="M9 12.2l2 2 4-4.4" />
+              </svg>
+            </span>
+            <p class="metric-card__value"><span data-ngo-count>—</span></p>
+            <p class="metric-card__label">Verified NGOs</p>
+            <p class="metric-card__foot">
+              <span class="chip chip--live" data-ngo-chip>Loading live</span>
+              <span>Approved agencies</span>
+            </p>
+          </article>
+
+          <article class="metric-card">
+            <span class="metric-card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 12a8 8 0 1 1-2.3-5.6" />
+                <path d="M20 4v5h-5" />
+              </svg>
+            </span>
+            <p class="metric-card__value">38.2<span> t</span></p>
+            <p class="metric-card__label">Food Waste Prevented</p>
+            <p class="metric-card__foot">
+              <span class="chip chip--demo">Demo figure</span>
+              <span>Illustrative estimate</span>
+            </p>
+          </article>
+
+          <article class="metric-card">
+            <span class="metric-card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="9" cy="8" r="3" />
+                <path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5" />
+                <path d="M16 5.5a3 3 0 0 1 0 5.8M17 14.8c2.2.6 3.5 2.3 3.5 4.7" />
+              </svg>
+            </span>
+            <p class="metric-card__value">9,600</p>
+            <p class="metric-card__label">Lives Nourished</p>
+            <p class="metric-card__foot">
+              <span class="chip chip--demo">Demo figure</span>
+              <span>Illustrative total</span>
+            </p>
+          </article>
+        </div>
+
+        <div class="live-strip">
+          <div class="live-strip__head">
+            <h3>Live platform snapshot</h3>
+            <p class="live-strip__status" data-live-status role="status">Loading live numbers…</p>
+          </div>
+          <dl class="live-stats">
+            <div class="live-stat"><dt>Available now</dt><dd data-stat-available>—</dd></div>
+            <div class="live-stat"><dt>Claimed</dt><dd data-stat-claimed>—</dd></div>
+            <div class="live-stat"><dt>Collected</dt><dd data-stat-collected>—</dd></div>
+            <div class="live-stat"><dt>Missed pickups</dt><dd data-stat-missed>—</dd></div>
+          </dl>
+        </div>
+
+        <p class="impact-footnote">
+          Demo figures are illustrative planning values, not measured achievements. Live values
+          refresh from <code>/api/users</code> and <code>/api/stats</code>.
+        </p>
+      </div>
+    </section>
+
+    <section class="how" aria-labelledby="how-title">
+      <div class="container">
+        <div class="section-head section-head--center" data-reveal>
+          <div class="section-head__copy">
+            <p class="eyebrow eyebrow--light">How it works</p>
+            <h2 id="how-title">From surplus plate to full plate.</h2>
+          </div>
+          <p class="section-head__note">A short, auditable flow: list, claim, collect, and only then close the loop.</p>
+        </div>
+
+        <ol class="how-grid" data-reveal>
+          <li class="how-card">
+            <span class="how-card__num">01</span>
+            <span class="how-card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 6h12M9 12h12M9 18h12" />
+                <circle cx="4" cy="6" r="1" fill="currentColor" />
+                <circle cx="4" cy="12" r="1" fill="currentColor" />
+                <circle cx="4" cy="18" r="1" fill="currentColor" />
+              </svg>
+            </span>
+            <h3>Post surplus</h3>
+            <p>Approved canteens list food, quantity, allergens and a pickup window after completing the five-point safety checklist.</p>
+          </li>
+          <li class="how-card">
+            <span class="how-card__num">02</span>
+            <span class="how-card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l7 3v5c0 4.5-3 7.6-7 10-4-2.4-7-5.5-7-10V6l7-3Z" />
+                <path d="M12 8v5l3 2" />
+              </svg>
+            </span>
+            <h3>Verified claim</h3>
+            <p>Approved agencies claim a listing and receive a 4-digit pickup code. Only one agency can hold an active claim.</p>
+          </li>
+          <li class="how-card">
+            <span class="how-card__num">03</span>
+            <span class="how-card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 8l-9-5-9 5v8l9 5 9-5V8Z" />
+                <path d="M3 8l9 5 9-5M12 13v8" />
+              </svg>
+            </span>
+            <h3>Safe handover</h3>
+            <p>The canteen confirms collection with the pickup code. A missed pickup reopens or expires the listing; cancellations remove it.</p>
+          </li>
+        </ol>
+
+        <p class="how-note">
+          Every listing carries a mandatory safety checklist. PlateRelay coordinates the handover;
+          it does not certify food safety.
+        </p>
+      </div>
+    </section>
+
+    <section class="safety" aria-labelledby="safety-title">
+      <div class="container">
+        <div class="safety__inner" data-reveal>
+          <span class="safety__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l7 3v5c0 4.5-3 7.6-7 10-4-2.4-7-5.5-7-10V6l7-3Z" />
+              <path d="M9 12.2l2 2 4-4.4" />
+            </svg>
+          </span>
+          <div>
+            <p class="eyebrow eyebrow--light">Safety first</p>
+            <h2 id="safety-title">Coordinates the handover. Does not certify the food.</h2>
+            <p>
+              PlateRelay coordinates pickup windows and handovers only. Canteens are responsible for
+              safe storage and accurate allergen information; agencies should check food before
+              distributing it.
+            </p>
+          </div>
+          <ul class="safety__list">
+            <li>Five-point checklist before publishing</li>
+            <li>4-digit pickup codes confirmed by the canteen</li>
+            <li>Expiry and missed-pickup rules enforced on every read</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta" aria-labelledby="cta-title">
+      <div class="container">
+        <div class="cta__inner" data-reveal>
+          <p class="eyebrow eyebrow--light">Get started</p>
+          <h2 id="cta-title">Have surplus food, or a partner who does?</h2>
+          <p>Canteens post surplus. Approved agencies claim it. Communities eat.</p>
+          <div class="cta__actions">
+            <a class="btn btn--primary btn--lg" href="/get-started">Get Started</a>
+            <a class="btn btn--ghost btn--lg" href="/app">Open the dashboard</a>
+          </div>
+          <p class="cta__note">Demo: role switching uses an X-User-Id header, not real authentication.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer__inner">
+      <div class="footer__brand">
+        <svg class="brand__mark brand__mark--footer" viewBox="0 0 44 44" aria-hidden="true">
+          <defs>
+            <linearGradient id="prGradFooter" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#ffb454" />
+              <stop offset="1" stop-color="#ff6b4a" />
+            </linearGradient>
+          </defs>
+          <rect width="44" height="44" rx="13" fill="url(#prGradFooter)" />
+          <path d="M11 27c0-7 5.6-11 11.5-11S32 20 32 27" fill="none" stroke="#141b26" stroke-width="2.4" stroke-linecap="round" />
+          <path d="M25 19l4 4-4 4" fill="none" stroke="#141b26" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="22" cy="27" r="2.4" fill="#141b26" />
+        </svg>
+        <div>
+          <p class="footer__name">Plate-Relay</p>
+          <p class="footer__tag">Surplus food, safe redistribution, food for all.</p>
+        </div>
+      </div>
+
+      <nav class="footer__nav" aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/how-it-works">How It Works</a>
+        <a href="/impact">Impact</a>
+        <a href="/about">About</a>
+        <a href="/get-started">Get Started</a>
+        <a href="/app">Dashboard</a>
+      </nav>
+
+      <div class="footer__meta">
+        <p>© <span data-year>2026</span> PlateRelay. A demo food-rescue platform.</p>
+        <p class="footer__legal">PlateRelay does not certify food safety. Demo figures on this page are labelled.</p>
+      </div>
+    </div>
+    <div class="footer__bottom">
+      <div class="container footer__bottom-inner">
+        <p>Built with Flask and SQLite.</p>
+        <a href="#main">Back to top</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/static/home.js" defer></script>
+</body>
+</html>

@@ -7,7 +7,7 @@ import secrets
 import sqlite3
 from datetime import datetime, timezone
 
-from flask import Flask, g, jsonify, request, send_from_directory
+from flask import Flask, g, jsonify, render_template, request, send_from_directory
 
 import db
 import rules
@@ -158,7 +158,27 @@ def create_app(db_path=None, samples=None):
 
     @app.get("/")
     def index():
-        return send_from_directory(app.static_folder, "index.html")
+        return send_from_directory(app.static_folder, "home.html")
+
+    @app.get("/app")
+    def dashboard():
+        return send_from_directory(app.static_folder, "dashboard.html")
+
+    @app.get("/how-it-works")
+    def how_it_works():
+        return render_template("placeholder.html", title="How It Works")
+
+    @app.get("/impact")
+    def impact():
+        return render_template("placeholder.html", title="Impact")
+
+    @app.get("/about")
+    def about():
+        return render_template("placeholder.html", title="About")
+
+    @app.get("/get-started")
+    def get_started():
+        return render_template("placeholder.html", title="Get Started")
 
     @app.get("/api/health")
     def health():
