@@ -145,9 +145,26 @@ def create_app(db_path=None, samples=None):
             "pickup_start": r["pickup_start"] or r["created_at"],
             "expires_at": r["expires_at"] or r["pickup_deadline"],
             "photo_url": "/api/listings/%d/photo" % r["id"] if r["has_photo"] else None,
+            **safety_fields(r),
         }
 
-    LISTING_SELECT = ("SELECT l.*, u.name AS canteen_name FROM listings l "
+    # Selected into every listing query so the badge is computed at read time.
+    DONOR_STATUS = "(SELECT p.status FROM profiles p WHERE p.user_id = l.canteen_id) AS donor_profile_status"
+
+    def safety_fields(r):
+        """A caution badge, never a safety claim: reviewing donor details is not a food inspection."""
+        reasons = []
+        status = r["donor_profile_status"]
+        if status is None:
+            reasons.append("donor_profile_missing")
+        elif status != "verified":
+            reasons.append("donor_profile_" + status)  # donor_profile_pending / donor_profile_rejected
+        if not r["checklist_accepted"]:
+            reasons.append("checklist_not_accepted")
+        return {"safety_badge": "not_verified" if reasons else None, "safety_reasons": reasons,
+                "donor_details_reviewed": status == "verified"}
+
+    LISTING_SELECT = ("SELECT l.*, u.name AS canteen_name, " + DONOR_STATUS + " FROM listings l "
                       "JOIN users u ON u.id = l.canteen_id ")
 
     @app.before_request
@@ -164,8 +181,10 @@ def create_app(db_path=None, samples=None):
     def health():
         return jsonify(status="ok")
 
-    NOTICE = ("PlateRelay does not certify food safety. Canteens are responsible for safe storage "
-              "and accurate allergen information; agencies should check food before distributing it.")
+    NOTICE = ("PlateRelay does not certify food safety. Reviewing donor details is a manual check of "
+              "typed registration details, not a food inspection. Canteens are responsible for safe "
+              "storage and accurate allergen information; agencies should check food before "
+              "distributing it.")
 
     @app.get("/api/notice")
     def notice():
@@ -288,7 +307,8 @@ def create_app(db_path=None, samples=None):
         c = conn()
         rules.expire_listings(c)
         rows = c.execute(
-            LISTING_SELECT + "WHERE l.status = 'available' ORDER BY l.pickup_deadline ASC, l.id ASC"
+            LISTING_SELECT + "WHERE l.status = 'available' AND u.blocked = 0 "
+            "ORDER BY l.pickup_deadline ASC, l.id ASC"
         ).fetchall()
         return jsonify([listing_json(r) for r in rows])
 
@@ -335,7 +355,8 @@ def create_app(db_path=None, samples=None):
         code = f"{secrets.randbelow(10000):04d}"
         now = db.iso(db.utcnow())
         cur = c.execute(
-            "UPDATE listings SET status = 'claimed' WHERE id = ? AND status = 'available' AND pickup_deadline > ?",
+            "UPDATE listings SET status = 'claimed' WHERE id = ? AND status = 'available' AND pickup_deadline > ? "
+            "AND canteen_id IN (SELECT id FROM users WHERE blocked = 0)",
             (lid, now),
         )
         if cur.rowcount != 1:
@@ -391,6 +412,8 @@ def create_app(db_path=None, samples=None):
         claim = active_claim(lid)
         if listing["status"] != "claimed" or claim is None:
             raise ApiError(409, "Listing is not claimed")
+        if listing["pickup_start"] and db.iso(db.utcnow()) < listing["pickup_start"]:
+            raise ApiError(409, "Pickup window has not opened yet (opens %s)" % listing["pickup_start"])
         c = conn()
         new = close_claim(c, listing, claim, "missed")
         db.log_event(c, "missed", listing_id=lid, actor_id=user["id"], detail="listing " + new)
@@ -463,7 +486,7 @@ def create_app(db_path=None, samples=None):
         c = conn()
         if user["role"] == "agency":
             rows = c.execute(
-                "SELECT l.*, u.name AS canteen_name, cl.id AS claim_id, cl.status AS claim_status, "
+                "SELECT l.*, u.name AS canteen_name, " + DONOR_STATUS + ", cl.id AS claim_id, cl.status AS claim_status, "
                 "cl.pickup_code AS pickup_code FROM claims cl JOIN listings l ON l.id = cl.listing_id "
                 "JOIN users u ON u.id = l.canteen_id WHERE cl.agency_id = ? ORDER BY cl.id DESC",
                 (user["id"],)).fetchall()
@@ -471,7 +494,7 @@ def create_app(db_path=None, samples=None):
                                  pickup_code=r["pickup_code"]) for r in rows])
         where, args = ("WHERE l.canteen_id = ? ", (user["id"],)) if user["role"] == "canteen" else ("", ())
         rows = c.execute(
-            "SELECT l.*, u.name AS canteen_name, ag.name AS claimed_by_name FROM listings l "
+            "SELECT l.*, u.name AS canteen_name, " + DONOR_STATUS + ", ag.name AS claimed_by_name FROM listings l "
             "JOIN users u ON u.id = l.canteen_id "
             "LEFT JOIN claims cl ON cl.listing_id = l.id AND cl.status IN ('active','collected') "
             "LEFT JOIN users ag ON ag.id = cl.agency_id " + where + "ORDER BY l.id DESC", args).fetchall()
