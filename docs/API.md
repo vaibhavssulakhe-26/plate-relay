@@ -179,12 +179,22 @@ from `available`. All actions below return `409` if the listing is in the wrong
 state, `404` if it does not exist.
 
 ## POST /api/listings/{id}/claim
-Approved, unblocked agency only. Optional body: `{"expected_version": 1}` (optimistic lock
-check against `listing.lock_version`).
+**Verified, unblocked agency only**: role `agency`, `approved`, not blocked, and its profile
+`status` is `verified`. Otherwise `403`.
+
+Body: `{"checklist_accepted": true, "expected_version": 1}`.
+- `checklist_accepted` is **required** and must be JSON `true`. The agency confirms it will check
+  the food and keep it safe in transport. Anything else (missing, `false`, `"true"`, `1`) gives `400`
+  with `fields.checklist_accepted`, and nothing is claimed.
+- `expected_version` is optional (optimistic lock check against `listing.lock_version`).
+
 `201`:
 ```json
-{"claim_id": 7, "pickup_code": "4821", "lock_version": 2, "listing": {"id": 1, "status": "claimed", "lock_version": 2, "...": "..."}}
+{"claim_id": 7, "pickup_code": "4821", "checklist_accepted_at": "2026-12-27T05:10:00Z",
+ "lock_version": 2, "listing": {"id": 1, "status": "claimed", "lock_version": 2, "...": "..."}}
 ```
+`checklist_accepted_at` (UTC, shared clock) is written on the claim row **in the same transaction
+as the claim**. It equals the claim's `created_at`, and no claim can be created without it.
 The `pickup_code` is returned only here and in the claiming agency's own
 `/api/history` `claims` (and completed handover receipts). Every state change increments
 `lock_version`. On `409` conflict (already claimed, stale `expected_version`, expired,
@@ -194,14 +204,22 @@ same zone -> same region -> earliest deadline), and logs `"claim_conflict"` to F
 audit trail.
 
 ## POST /api/listings/{id}/simulate-race
-Authenticated demo users. Fires two concurrent agency claim attempts against an `available`
-listing synchronized with a thread barrier to verify atomic lock enforcement: returns
-`200` with `winner`, `loser` (`409` + `conflict` + `alternatives`), and `audit_logged: true`
+Authenticated demo users, no body needed. Fires two concurrent agency claim attempts against an
+`available` listing, synchronized with a thread barrier, to show atomic lock enforcement. Returns
+`200` with `winner`, `loser` (`409` + `conflict` + `alternatives`) and `audit_logged: true`
 (never exposes `pickup_code`).
 
+It follows the **same rules as a real claim**. Only verified, unblocked agencies (approved, not
+blocked, profile `verified`) that have not missed this listing are picked. Each simulated claim
+goes through the same checklist gate with the checklist accepted, so the winning claim stores
+`checklist_accepted_at` like a real one. `409` if fewer than two such agencies exist.
+
 ## POST /api/listings/{id}/pickup
-Owning canteen only. Body: `{"code": "4821"}` -> `200 {"id": 1, "status": "collected"}`.
-`400` if code is not 4 digits, `403` if wrong code or not the owner, `409` if the listing is not claimed or the pickup window has not opened (`now < pickup_start`).
+Owning canteen only. Body: `{"code": "4821"}`. The canteen enters the claiming agency's code.
+`200 {"id": 1, "status": "collected"}`.
+`400` if code is not 4 digits, `403` if wrong code or not the owner. `409` if the listing is not
+claimed, the pickup window has not opened (`now < pickup_start`), or **the claiming agency is no
+longer verified or is blocked** (the listing stays `claimed`).
 
 ## POST /api/listings/{id}/missed
 Owning canteen only, listing must be `claimed`. Body: none. `409` before

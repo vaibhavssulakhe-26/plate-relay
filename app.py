@@ -569,8 +569,14 @@ def create_app(db_path=None, samples=None):
                 conflict["claimed_at"] = act_cl["created_at"]
         return conflict
 
-    def execute_atomic_claim(c, lid, user, *, expected_version=None):
-        """Acquire atomic claim lock on a listing, or raise ApiError(409) with conflict + alternatives."""
+    def execute_atomic_claim(c, lid, user, *, expected_version=None, checklist_accepted=False):
+        """Acquire atomic claim lock on a listing, or raise ApiError(409) with conflict + alternatives.
+
+        Every claim path must pass checklist_accepted=True; its time is stored in the same transaction.
+        """
+        if checklist_accepted is not True:
+            raise ApiError(400, "Validation failed", {"checklist_accepted": (
+                "must be true: confirm you will check the food and keep it safely during transport")})
         code = f"{secrets.randbelow(10000):04d}"
         now_dt = db.utcnow(c)
         now = db.iso(now_dt)
@@ -700,9 +706,9 @@ def create_app(db_path=None, samples=None):
             )
         try:
             cl = c.execute(
-                "INSERT INTO claims (listing_id, agency_id, status, pickup_code, created_at) "
-                "VALUES (?,?, 'active', ?, ?)",
-                (lid, user["id"], code, now),
+                "INSERT INTO claims (listing_id, agency_id, status, pickup_code, created_at, "
+                "checklist_accepted_at) VALUES (?,?, 'active', ?, ?, ?)",
+                (lid, user["id"], code, now, now),
             )
         except sqlite3.IntegrityError:
             c.rollback()
@@ -749,11 +755,13 @@ def create_app(db_path=None, samples=None):
         c.commit()
         return cl.lastrowid, code, listing_json(row, now_dt=now_dt)
 
+    # An agency may claim only if approved, not blocked, and its profile was verified by an admin.
+    VERIFIED_AGENCY_SQL = (
+        "SELECT u.* FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.role = 'agency' "
+        "AND u.approved = 1 AND u.blocked = 0 AND p.status = 'verified' ")
+
     def agency_verified(uid):
-        """Agency is approved, not blocked, and its profile has been verified by an admin."""
-        return conn().execute(
-            "SELECT 1 FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = ? AND u.role = 'agency' "
-            "AND u.approved = 1 AND u.blocked = 0 AND p.status = 'verified'", (uid,)).fetchone() is not None
+        return conn().execute(VERIFIED_AGENCY_SQL + "AND u.id = ?", (uid,)).fetchone() is not None
 
     @app.post("/api/listings/<int:lid>/claim")
     def claim_listing(lid):
@@ -761,21 +769,17 @@ def create_app(db_path=None, samples=None):
         if user["role"] != "agency" or not agency_verified(user["id"]):
             raise ApiError(403, "Only verified, unblocked agencies can claim")
         data = body_dict()
-        if data.get("checklist_accepted") is not True:
-            raise ApiError(400, "Validation failed", {"checklist_accepted": (
-                "must be true: confirm you will check the food and keep it safely during transport")})
         expected_version = data.get("expected_version")
         if expected_version is not None:
             if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
                 raise ApiError(400, "Validation failed", {"expected_version": "must be a positive integer"})
         c = conn()
         claim_id, code, listing = execute_atomic_claim(
-            c, lid, user, expected_version=expected_version
+            c, lid, user, expected_version=expected_version,
+            checklist_accepted=data.get("checklist_accepted"),
         )
-        # Record the agency's checklist acceptance on its new claim (shared clock time).
-        accepted_at = db.iso(db.utcnow(c))
-        c.execute("UPDATE claims SET checklist_accepted_at = ? WHERE id = ?", (accepted_at, claim_id))
-        c.commit()
+        accepted_at = c.execute("SELECT checklist_accepted_at FROM claims WHERE id = ?",
+                                (claim_id,)).fetchone()[0]
         return jsonify(
             claim_id=claim_id,
             pickup_code=code,
@@ -796,14 +800,15 @@ def create_app(db_path=None, samples=None):
         if listing["status"] != "available":
             raise ApiError(409, "Listing must be available to simulate a competing claim race")
 
+        # Same eligibility as a real claim: approved, unblocked, verified profile, not barred by a miss.
         agencies = c.execute(
-            "SELECT * FROM users WHERE role = 'agency' AND approved = 1 AND blocked = 0 "
-            "AND id NOT IN (SELECT agency_id FROM claims WHERE listing_id = ? AND status = 'missed') "
-            "ORDER BY id ASC",
+            VERIFIED_AGENCY_SQL +
+            "AND u.id NOT IN (SELECT agency_id FROM claims WHERE listing_id = ? AND status = 'missed') "
+            "ORDER BY u.id ASC",
             (lid,),
         ).fetchall()
         if len(agencies) < 2:
-            raise ApiError(409, "At least two eligible approved agencies are required to simulate a race")
+            raise ApiError(409, "At least two eligible verified, unblocked agencies are required to simulate a race")
 
         ag_a, ag_b = agencies[0], agencies[1]
         initial_version = int(listing["lock_version"] or 1)
@@ -815,8 +820,9 @@ def create_app(db_path=None, samples=None):
             wc = db.connect(path)
             try:
                 barrier.wait(timeout=5)
+                # Simulated agencies accept the claim checklist, exactly like a real claim must.
                 claim_id, _code, updated_listing = execute_atomic_claim(
-                    wc, lid, ag_row, expected_version=initial_version
+                    wc, lid, ag_row, expected_version=initial_version, checklist_accepted=True
                 )
                 entry = {
                     "agency_id": ag_row["id"],
