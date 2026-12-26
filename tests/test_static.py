@@ -16,13 +16,6 @@ def test_home_serves_homepage(client):
     response = client.get("/")
     assert response.status_code == 200
     text = response.get_data(as_text=True)
-<<<<<<< HEAD
-    for marker in ("My Listings", "Available Surplus Food", "Post Surplus", "Safety checklist",
-                   "History & Claims", "No-Show Recovery", "Audit Trail & Receipts", "Admin Panel",
-                   "Simulation Mode", "Jump to Expiry", "Reset Clock", "Load Demo Scenarios",
-                   "Sample / Mock Data", "Export Demo Evidence", "Handover Receipt",
-                   "Flag &amp; Remove Spoiled / Unsafe Batch", "Claim Conflict — Batch Locked"):
-=======
     for marker in (
         "Surplus Food",
         "Turn Surplus Food",
@@ -50,8 +43,18 @@ def test_app_serves_dashboard(client):
         "Safety checklist",
         "History & Claims",
         "Admin Panel",
+        "No-Show Recovery",
+        "Audit Trail & Receipts",
+        "Simulation Mode",
+        "Jump to Expiry",
+        "Reset Clock",
+        "Load Demo Scenarios",
+        "Sample / Mock Data",
+        "Export Demo Evidence",
+        "Handover Receipt",
+        "Flag &amp; Remove Spoiled / Unsafe Batch",
+        "Claim Conflict — Batch Locked",
     ):
->>>>>>> origin/plate-relay-home-redesign
         assert marker in text
     assert "/static/app.js" in text
     assert "/static/styles.css" in text
