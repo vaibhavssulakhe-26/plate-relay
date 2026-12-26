@@ -377,6 +377,7 @@ async function loadUsers() {
   }
   userSelect.value = String(currentUser.id);
   updateUserBadge();
+  applyRoleTabVisibility();
   renderAdminUsers();
 }
 
@@ -1530,6 +1531,28 @@ window.recoverBatch = async (listingId, action) => {
     showToast(err.message, true);
   }
 };
+
+function applyRoleTabVisibility() {
+  const role = currentUser?.role;
+  const rules = {
+    postTab: role === "canteen",
+    adminTab: role === "admin",
+    profileTab: role === "canteen" || role === "agency",
+  };
+
+  document.querySelectorAll(".tab").forEach((btn) => {
+    const tab = btn.dataset.tab;
+    if (!Object.prototype.hasOwnProperty.call(rules, tab)) return;
+    const allowed = rules[tab];
+    btn.hidden = !allowed;
+    btn.style.display = allowed ? "" : "none";
+  });
+
+  const activeTab = document.querySelector(".tab.active");
+  if (activeTab && activeTab.hidden) {
+    document.querySelector('[data-tab="listingsTab"]')?.click();
+  }
+}
 
 // Tabs & Events
 document.querySelectorAll(".tab").forEach((btn) => {
