@@ -15,6 +15,15 @@ validation (400). Codes: 400 invalid input, 401 missing/unknown user,
 ## GET /api/health
 `200 {"status": "ok"}`
 
+## GET /api/stats
+No header needed. Plain counts only (no weight or meal estimates). Every status is
+always present, with `0` if none. Expiry runs first, so `expired` is current.
+```json
+{"listings": {"available": 3, "claimed": 1, "collected": 4, "expired": 2, "cancelled": 1},
+ "missed_claims": 2}
+```
+`missed_claims` counts claims marked `missed` (canteen "missed" action or expiry while claimed).
+
 ## GET /api/users
 No header needed.
 ```json

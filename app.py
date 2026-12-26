@@ -138,6 +138,15 @@ def create_app(db_path=None, samples=None):
     def safety_checklist():
         return jsonify(items=list(SAFETY_CHECKLIST), notice=NOTICE, required=True)
 
+    @app.get("/api/stats")
+    def stats():
+        c = conn()
+        counts = {s: 0 for s in ("available", "claimed", "collected", "expired", "cancelled")}
+        for r in c.execute("SELECT status, COUNT(*) AS n FROM listings GROUP BY status"):
+            counts[r["status"]] = r["n"]
+        missed = c.execute("SELECT COUNT(*) FROM claims WHERE status = 'missed'").fetchone()[0]
+        return jsonify(listings=counts, missed_claims=missed)
+
     @app.get("/api/users")
     def users():
         rows = conn().execute("SELECT * FROM users ORDER BY id").fetchall()

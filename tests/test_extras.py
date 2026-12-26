@@ -129,3 +129,23 @@ def test_admin_cannot_block_self_and_unblock(env):
     assert r.status_code == 200 and r.get_json()["blocked"] is False
     assert act(c, make(c), "claim", AG1).status_code == 201
     assert c.post("/api/users/999/unblock", headers=h(ADMIN)).status_code == 404
+
+
+def test_stats_counts_only(env):
+    _, c, path = env
+    empty = c.get("/api/stats").get_json()
+    assert empty == {"listings": {"available": 0, "claimed": 0, "collected": 0,
+                                  "expired": 0, "cancelled": 0}, "missed_claims": 0}
+    a, b, d, e, f = (make(c) for _ in range(5))
+    code = act(c, a, "claim", AG1).get_json()["pickup_code"]
+    act(c, a, "pickup", CANTEEN, code=code)           # collected
+    act(c, b, "claim", AG1)
+    act(c, b, "missed", CANTEEN)                       # missed claim, listing available again
+    act(c, d, "cancel", CANTEEN)                       # cancelled
+    act(c, e, "claim", AG2)                            # claimed
+    from test_flow import past_deadline
+    past_deadline(path, f)                             # expires on the next request
+    s = c.get("/api/stats").get_json()
+    assert s["listings"] == {"available": 1, "claimed": 1, "collected": 1, "expired": 1, "cancelled": 1}
+    assert s["missed_claims"] == 1
+    assert set(s) == {"listings", "missed_claims"}     # no invented estimates
