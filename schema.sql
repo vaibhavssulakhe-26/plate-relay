@@ -42,13 +42,35 @@ CREATE TABLE IF NOT EXISTS claims (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_claim ON claims(listing_id) WHERE status = 'active';
 
 CREATE TABLE IF NOT EXISTS events (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    listing_id INTEGER REFERENCES listings(id),
-    actor_id   INTEGER REFERENCES users(id),
-    type       TEXT NOT NULL,
-    detail     TEXT,
-    created_at TEXT NOT NULL
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    listing_id      INTEGER REFERENCES listings(id),
+    actor_id        INTEGER REFERENCES users(id),
+    type            TEXT NOT NULL,
+    detail          TEXT,
+    created_at      TEXT NOT NULL,
+    previous_status TEXT,
+    new_status      TEXT,
+    actor_role      TEXT,
+    actor_name      TEXT,
+    reason          TEXT,
+    seq             INTEGER,
+    prev_hash       TEXT,
+    entry_hash      TEXT
 );
+
+-- Enforce append-only semantics on the audit log (sample-preset resets excluded).
+CREATE TRIGGER IF NOT EXISTS trg_events_no_update
+BEFORE UPDATE ON events
+BEGIN
+    SELECT RAISE(ABORT, 'Audit log is append-only: updates are prohibited');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_events_no_delete
+BEFORE DELETE ON events
+WHEN COALESCE((SELECT is_sample FROM listings WHERE id = OLD.listing_id), 0) = 0
+BEGIN
+    SELECT RAISE(ABORT, 'Audit log is append-only: deletions are prohibited');
+END;
 
 -- One verification profile per canteen/agency. Verification is a manual admin review of typed details.
 CREATE TABLE IF NOT EXISTS profiles (

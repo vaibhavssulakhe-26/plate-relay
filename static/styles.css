@@ -237,3 +237,135 @@ form input, form select { padding: 8px 10px; border: 1px solid var(--border); bo
 @media (max-width: 600px) {
   .form-row { grid-template-columns: 1fr; }
 }
+
+.integrity-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #edf7f1;
+  border: 1px solid #c5e3d1;
+  border-radius: 8px;
+  margin-bottom: 14px;
+}
+.integrity-banner.warn {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.filter-field select {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--text);
+  font-size: 0.88rem;
+}
+
+.audit-row { align-items: flex-start; }
+.audit-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.transition-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #eef2ff;
+  color: #3730a3;
+}
+.hash-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+  color: var(--muted);
+  background: #f1f5f9;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.receipt-modal-content {
+  max-width: 680px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.receipt-notice {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border: 1px solid #f0d799;
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 0.85rem;
+}
+.receipt-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.receipt-box {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fafcfb;
+  font-size: 0.86rem;
+}
+.receipt-box h4 {
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.receipt-pre {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+
+@media print {
+  body.printing-receipt > :not(#receiptModal) {
+    display: none !important;
+  }
+  body.printing-receipt #receiptModal {
+    position: static;
+    background: #fff;
+    padding: 0;
+  }
+  body.printing-receipt #receiptModal .receipt-modal-content {
+    max-width: 100%;
+    max-height: none;
+    box-shadow: none;
+    border: none;
+  }
+  body.printing-receipt #receiptModal .modal-actions {
+    display: none !important;
+  }
+}

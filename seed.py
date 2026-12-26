@@ -122,7 +122,18 @@ def seed_listings(path):
             (canteen_id, name, qty, diet, json.dumps(allergens), db.iso(now - timedelta(hours=1)),
              db.iso(deadline), loc, db.iso(now), db.iso(now), db.iso(deadline)),
         )
-        db.log_event(conn, "listing_created", listing_id=cur.lastrowid, actor_id=canteen_id, created_at=now)
+        db.log_event(
+            conn,
+            "listing_created",
+            listing_id=cur.lastrowid,
+            actor_id=canteen_id,
+            created_at=now,
+            previous_status=None,
+            new_status="OPEN",
+            actor_role="canteen",
+            actor_name=canteen_name,
+            reason="Initial sample listing seeded (mock data)",
+        )
     conn.commit()
     conn.close()
 
@@ -250,6 +261,11 @@ def seed_scenarios(conn_or_path, preset="all", reset_clock=True, clear_all=False
                 actor_id=central["id"],
                 detail="Sample active canteen surplus (mock data)",
                 created_at=now - timedelta(minutes=15),
+                previous_status=None,
+                new_status="OPEN",
+                actor_role="canteen",
+                actor_name=central["name"],
+                reason="Sample active canteen surplus (mock data)",
             )
             events_created += 1
             created_listings.append(
@@ -285,6 +301,11 @@ def seed_scenarios(conn_or_path, preset="all", reset_clock=True, clear_all=False
                 actor_id=north["id"],
                 detail="Sample surplus with upcoming pickup window (+15m)",
                 created_at=now - timedelta(minutes=5),
+                previous_status=None,
+                new_status="OPEN",
+                actor_role="canteen",
+                actor_name=north["name"],
+                reason="Sample surplus with upcoming pickup window (+15m)",
             )
             events_created += 1
             created_listings.append(
@@ -330,6 +351,11 @@ def seed_scenarios(conn_or_path, preset="all", reset_clock=True, clear_all=False
                 actor_id=north["id"],
                 detail="Sample competing-rescue batch (mock data)",
                 created_at=now - timedelta(minutes=20),
+                previous_status=None,
+                new_status="OPEN",
+                actor_role="canteen",
+                actor_name=north["name"],
+                reason="Sample competing-rescue batch (mock data)",
             )
             db.log_event(
                 conn,
@@ -338,6 +364,11 @@ def seed_scenarios(conn_or_path, preset="all", reset_clock=True, clear_all=False
                 actor_id=agency1["id"],
                 detail=f"Sample claim won by {agency1['name']}",
                 created_at=now - timedelta(minutes=10),
+                previous_status="OPEN",
+                new_status="CLAIMED",
+                actor_role="agency",
+                actor_name=agency1["name"],
+                reason=f"Sample claim won by {agency1['name']}",
             )
             db.log_event(
                 conn,
@@ -349,6 +380,14 @@ def seed_scenarios(conn_or_path, preset="all", reset_clock=True, clear_all=False
                     f"(held by {agency1['name']})"
                 ),
                 created_at=now - timedelta(minutes=9),
+                previous_status="CLAIMED",
+                new_status="CLAIMED",
+                actor_role="agency",
+                actor_name=agency2["name"],
+                reason=(
+                    f"Sample competing claim by {agency2['name']} blocked by atomic lock "
+                    f"(held by {agency1['name']})"
+                ),
             )
             events_created += 3
             created_listings.append(
@@ -394,6 +433,11 @@ def seed_scenarios(conn_or_path, preset="all", reset_clock=True, clear_all=False
                 actor_id=central["id"],
                 detail="Sample missed-pickup scenario (mock data)",
                 created_at=now - timedelta(minutes=135),
+                previous_status=None,
+                new_status="OPEN",
+                actor_role="canteen",
+                actor_name=central["name"],
+                reason="Sample missed-pickup scenario (mock data)",
             )
             db.log_event(
                 conn,
@@ -402,6 +446,11 @@ def seed_scenarios(conn_or_path, preset="all", reset_clock=True, clear_all=False
                 actor_id=agency1["id"],
                 detail=f"Sample claim by {agency1['name']}",
                 created_at=now - timedelta(minutes=105),
+                previous_status="OPEN",
+                new_status="CLAIMED",
+                actor_role="agency",
+                actor_name=agency1["name"],
+                reason=f"Sample claim by {agency1['name']}",
             )
             db.log_event(
                 conn,
@@ -410,6 +459,11 @@ def seed_scenarios(conn_or_path, preset="all", reset_clock=True, clear_all=False
                 actor_id=central["id"],
                 detail="Sample missed pickup past pickup_window_end; listing expired",
                 created_at=now - timedelta(minutes=15),
+                previous_status="CLAIMED",
+                new_status="EXPIRED",
+                actor_role="canteen",
+                actor_name=central["name"],
+                reason="Sample missed pickup past pickup_window_end; listing expired",
             )
             db.log_event(
                 conn,
@@ -418,6 +472,11 @@ def seed_scenarios(conn_or_path, preset="all", reset_clock=True, clear_all=False
                 actor_id=None,
                 detail="was claimed (sample missed past pickup_window_end)",
                 created_at=now - timedelta(minutes=15),
+                previous_status="CLAIMED",
+                new_status="EXPIRED",
+                actor_role="system",
+                actor_name="Expiry Engine",
+                reason="Sample missed pickup past pickup_window_end",
             )
             events_created += 4
             created_listings.append(
@@ -454,6 +513,11 @@ def seed_scenarios(conn_or_path, preset="all", reset_clock=True, clear_all=False
                 actor_id=north["id"],
                 detail="Sample expired batch (mock data)",
                 created_at=now - timedelta(minutes=195),
+                previous_status=None,
+                new_status="OPEN",
+                actor_role="canteen",
+                actor_name=north["name"],
+                reason="Sample expired batch (mock data)",
             )
             db.log_event(
                 conn,
@@ -462,6 +526,11 @@ def seed_scenarios(conn_or_path, preset="all", reset_clock=True, clear_all=False
                 actor_id=None,
                 detail="was available (sample expired batch)",
                 created_at=now - timedelta(minutes=45),
+                previous_status="OPEN",
+                new_status="EXPIRED",
+                actor_role="system",
+                actor_name="Expiry Engine",
+                reason="Sample batch expired past pickup_deadline",
             )
             events_created += 2
             created_listings.append(

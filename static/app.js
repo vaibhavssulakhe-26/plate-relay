@@ -69,6 +69,31 @@ const simResetClockBtn = document.getElementById("simResetClockBtn");
 const demoPresetSelect = document.getElementById("demoPresetSelect");
 const loadDemoScenariosBtn = document.getElementById("loadDemoScenariosBtn");
 
+const auditIntegrityBanner = document.getElementById("auditIntegrityBanner");
+const auditIntegrityText = document.getElementById("auditIntegrityText");
+const auditBatchFilter = document.getElementById("auditBatchFilter");
+const auditTypeFilter = document.getElementById("auditTypeFilter");
+const auditStatusFilter = document.getElementById("auditStatusFilter");
+const clearAuditFiltersBtn = document.getElementById("clearAuditFiltersBtn");
+const exportEvidenceBtn = document.getElementById("exportEvidenceBtn");
+const refreshAuditBtn = document.getElementById("refreshAuditBtn");
+const receiptsList = document.getElementById("receiptsList");
+const auditEventsList = document.getElementById("auditEventsList");
+const receiptModal = document.getElementById("receiptModal");
+const receiptModalMeta = document.getElementById("receiptModalMeta");
+const receiptModalBadges = document.getElementById("receiptModalBadges");
+const receiptNonCertNotice = document.getElementById("receiptNonCertNotice");
+const receiptModalBody = document.getElementById("receiptModalBody");
+const receiptTextPreview = document.getElementById("receiptTextPreview");
+const toggleReceiptTextBtn = document.getElementById("toggleReceiptTextBtn");
+const printReceiptBtn = document.getElementById("printReceiptBtn");
+const downloadReceiptJsonBtn = document.getElementById("downloadReceiptJsonBtn");
+const downloadReceiptTextBtn = document.getElementById("downloadReceiptTextBtn");
+const closeReceiptModal = document.getElementById("closeReceiptModal");
+
+let activeReceiptListingId = null;
+let activeReceiptData = null;
+
 function showToast(msg, isError = false) {
   toastEl.textContent = msg;
   toastEl.className = `toast ${isError ? "error" : ""}`;
@@ -220,7 +245,7 @@ async function loadClock() {
 }
 
 async function refreshAllViews() {
-  await Promise.all([loadListings(), loadStats(), loadMyListings(), loadHistory()]);
+  await Promise.all([loadListings(), loadStats(), loadMyListings(), loadHistory(), loadAuditAndReceipts()]);
 }
 
 async function advanceClock(delta) {
@@ -560,6 +585,7 @@ async function loadHistory() {
                 </div>
                 <div class="card-actions">
                   ${c.pickup_code ? `<span class="pickup-code" title="4-digit pickup code">${escapeHtml(c.pickup_code)}</span>` : ""}
+                  ${c.status === "collected" ? `<button class="btn secondary btn-sm" onclick="openReceiptModal(${c.listing_id})">View Receipt</button>` : ""}
                   ${c.status === "active" && isAgency ? `<button class="btn secondary" onclick="openReleaseModal(${c.listing_id})">Release</button>` : ""}
                   ${c.status === "active" && isCanteen ? `
                     <button class="btn primary" onclick="confirmPickup(${c.listing_id})">Confirm Pickup</button>
@@ -722,6 +748,7 @@ function renderMyListings(rows) {
         </div>
         <div class="card-actions">
           ${extraBadges}
+          ${row.claim_status === "collected" ? `<button class="btn secondary btn-sm" onclick="openReceiptModal(${row.id})">View Receipt</button>` : ""}
           ${row.pickup_code && row.claim_status === "active" ? `<span class="pickup-code">${escapeHtml(row.pickup_code)}</span>` : ""}
         </div>
       </div>`;
@@ -739,6 +766,7 @@ function renderMyListings(rows) {
         ${row.checklist_accepted ? `<span class="badge">Safety checklist accepted</span>` : `<span class="badge unapproved">Safety checklist not accepted</span>`}
         ${renderSafetyBadge(row)}
         ${row.claimed_by_name ? `<span class="badge">Claimed by ${escapeHtml(row.claimed_by_name)}</span>` : ""}
+        ${row.status === "collected" ? `<button class="btn secondary btn-sm" onclick="openReceiptModal(${row.id})">View Receipt</button>` : ""}
       </div>
     </div>`;
   }).join("");
@@ -892,6 +920,284 @@ window.rejectProfile = async (userId) => {
   }
 };
 
+// Append-only Audit Trail & Handover Receipts
+function buildAuditQueryParams() {
+  const params = new URLSearchParams();
+  if (auditBatchFilter && auditBatchFilter.value) params.set("listing_id", auditBatchFilter.value);
+  if (auditTypeFilter && auditTypeFilter.value) params.set("type", auditTypeFilter.value);
+  if (auditStatusFilter && auditStatusFilter.value) params.set("status", auditStatusFilter.value);
+  return params;
+}
+
+function populateSelectOptions(selectEl, defaultLabel, items, formatLabel) {
+  if (!selectEl) return;
+  const current = selectEl.value;
+  selectEl.innerHTML = [`<option value="">${escapeHtml(defaultLabel)}</option>`]
+    .concat(items.map((item) => {
+      const val = typeof item === "object" ? String(item.value) : String(item);
+      const label = formatLabel ? formatLabel(item) : val;
+      return `<option value="${escapeHtml(val)}">${escapeHtml(label)}</option>`;
+    }))
+    .join("");
+  if (current && [...selectEl.options].some((o) => o.value === current)) {
+    selectEl.value = current;
+  }
+}
+
+function renderAuditIntegrity(integrity) {
+  if (!auditIntegrityBanner || !auditIntegrityText || !integrity) return;
+  const ok = Boolean(integrity.integrity_ok);
+  auditIntegrityBanner.classList.toggle("warn", !ok);
+  const hashSummary = `${integrity.hashed_events || 0}/${integrity.total_events || 0} hash-chained`;
+  auditIntegrityText.textContent = ok
+    ? `Integrity Verified (${hashSummary}, monotonic sequence, chain breaks: 0). Entries cannot be edited or deleted.`
+    : `Integrity Warning (chain breaks: ${integrity.chain_breaks || 0}, tampered: ${(integrity.tampered_event_ids || []).length}).`;
+}
+
+async function loadAuditTrail() {
+  if (!currentUser || !auditEventsList) return;
+  try {
+    const params = buildAuditQueryParams();
+    const qs = params.toString();
+    const [filtered, unfiltered] = await Promise.all([
+      api(`/api/audit${qs ? `?${qs}` : ""}`),
+      qs ? api("/api/audit") : Promise.resolve(null),
+    ]);
+    const metaSource = unfiltered || filtered;
+    const batchesMap = new Map();
+    (metaSource.events || []).forEach((ev) => {
+      if (ev.listing_id != null && !batchesMap.has(ev.listing_id)) {
+        batchesMap.set(ev.listing_id, {
+          value: ev.listing_id,
+          label: ev.food_name ? `#${ev.listing_id} ${ev.food_name}` : `Batch #${ev.listing_id}`,
+        });
+      }
+    });
+    populateSelectOptions(
+      auditBatchFilter,
+      "All Batches",
+      Array.from(batchesMap.values()).sort((a, b) => b.value - a.value),
+      (x) => x.label
+    );
+    populateSelectOptions(auditTypeFilter, "All Event Types", metaSource.available_types || []);
+    populateSelectOptions(auditStatusFilter, "All Statuses", metaSource.available_statuses || []);
+    renderAuditIntegrity(filtered.integrity);
+
+    const events = filtered.events || [];
+    auditEventsList.innerHTML = events.length
+      ? events
+          .map((ev) => {
+            const transition = ev.previous_status || ev.new_status
+              ? `${ev.previous_status || "NEW"} → ${ev.new_status || "—"}`
+              : ev.type;
+            const shortHash = ev.entry_hash ? `sha256:${ev.entry_hash.slice(0, 12)}…` : "legacy-unhashed";
+            return `
+              <div class="row-card audit-row">
+                <div>
+                  <div class="audit-meta-line">
+                    <span class="badge">#${ev.id} (seq ${ev.seq ?? ev.id})</span>
+                    <span class="badge">${escapeHtml(ev.type)}</span>
+                    <span class="transition-pill">${escapeHtml(transition)}</span>
+                    ${ev.is_sample ? `<span class="badge sample-tag">SAMPLE / MOCK DATA</span>` : ""}
+                  </div>
+                  <div>
+                    <strong>${ev.listing_id != null ? `Batch #${ev.listing_id}` : "System / Account"}</strong>
+                    ${ev.food_name ? `<span>· ${escapeHtml(ev.food_name)}</span>` : ""}
+                  </div>
+                  <div class="muted">
+                    Actor: <strong>${escapeHtml(ev.actor_name || "System")}</strong> (${escapeHtml(ev.actor_role || "system")})
+                    ${ev.reason ? ` · ${escapeHtml(ev.reason)}` : ""}
+                  </div>
+                </div>
+                <div style="text-align: right;">
+                  <div class="muted">${new Date(ev.created_at).toLocaleString()}</div>
+                  <span class="hash-chip" title="${escapeHtml(ev.entry_hash || "")}">${escapeHtml(shortHash)}</span>
+                </div>
+              </div>
+            `;
+          })
+          .join("")
+      : `<div class="card"><p class="muted">No audit entries match the current filters.</p></div>`;
+  } catch (err) {
+    if (auditEventsList) auditEventsList.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+  }
+}
+
+async function loadReceipts() {
+  if (!currentUser || !receiptsList) return;
+  try {
+    const receipts = await api("/api/receipts");
+    const batchFilterVal = auditBatchFilter && auditBatchFilter.value ? Number(auditBatchFilter.value) : null;
+    const filtered = batchFilterVal ? receipts.filter((r) => r.batch.listing_id === batchFilterVal) : receipts;
+    if (!filtered.length) {
+      receiptsList.innerHTML = `<div class="card"><p class="muted">No completed handover receipts yet. Claim an active batch and confirm pickup with the 4-digit handover code to generate a receipt.</p></div>`;
+      return;
+    }
+    receiptsList.innerHTML = filtered
+      .map((r) => `
+        <div class="row-card">
+          <div>
+            <strong>${escapeHtml(r.receipt_id)} · ${escapeHtml(r.batch.food_name)}</strong>
+            ${r.is_sample ? `<span class="badge sample-tag">SAMPLE / MOCK DATA</span>` : ""}
+            <div class="muted">
+              Donor: ${escapeHtml(r.donor.label)} → Receiver: ${escapeHtml(r.receiver.label)} ·
+              Quantity: ${escapeHtml(r.batch.quantity)} · Collected: ${new Date(r.handover.collected_at || r.generated_at).toLocaleString()}
+            </div>
+            <div class="muted">Checklist confirmed: ${r.safety_checklist.checklist_accepted ? "Yes (donor self-checklist; not food-safety certification)" : "No"}</div>
+          </div>
+          <div class="card-actions">
+            <span class="pickup-code" title="Verified handover code">${escapeHtml(r.handover.handover_code)}</span>
+            <button type="button" class="btn primary btn-sm" onclick="openReceiptModal(${r.batch.listing_id})">View / Print Receipt</button>
+            <button type="button" class="btn secondary btn-sm" onclick="downloadReceipt(${r.batch.listing_id}, 'json')">JSON</button>
+            <button type="button" class="btn secondary btn-sm" onclick="downloadReceipt(${r.batch.listing_id}, 'text')">TXT</button>
+          </div>
+        </div>
+      `)
+      .join("");
+  } catch (err) {
+    receiptsList.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+  }
+}
+
+async function loadAuditAndReceipts() {
+  await Promise.all([loadAuditTrail(), loadReceipts()]);
+}
+
+function triggerFileDownload(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+window.downloadReceipt = async (listingId, format = "json") => {
+  try {
+    const headers = currentUser ? { "X-User-Id": String(currentUser.id) } : {};
+    const res = await fetch(`/api/listings/${listingId}/receipt?format=${encodeURIComponent(format)}`, { headers });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || `Failed to export receipt (${res.status})`);
+    }
+    const text = await res.text();
+    const ext = format === "text" ? "txt" : "json";
+    const mime = format === "text" ? "text/plain;charset=utf-8" : "application/json";
+    triggerFileDownload(`platerelay-receipt-${listingId}.${ext}`, text, mime);
+    showToast(`Exported receipt #${listingId} (${ext.toUpperCase()})`);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+window.openReceiptModal = async (listingId) => {
+  if (!receiptModal) return;
+  try {
+    const [receipt, textRes] = await Promise.all([
+      api(`/api/listings/${listingId}/receipt`),
+      fetch(`/api/listings/${listingId}/receipt?format=text`, {
+        headers: currentUser ? { "X-User-Id": String(currentUser.id) } : {},
+      }).then((r) => r.text()),
+    ]);
+    activeReceiptListingId = listingId;
+    activeReceiptData = receipt;
+
+    receiptModalMeta.textContent = `${receipt.receipt_id} · Generated ${new Date(receipt.generated_at).toLocaleString()}${receipt.simulation_mode ? " (Simulated Clock)" : ""}`;
+    receiptModalBadges.innerHTML = [
+      `<span class="badge">${escapeHtml(receipt.handover.status)}</span>`,
+      receipt.is_sample ? `<span class="badge sample-tag">SAMPLE / MOCK DATA</span>` : "",
+    ].join(" ");
+    receiptNonCertNotice.textContent = receipt.non_certification_notice;
+
+    const b = receipt.batch;
+    const allergens = b.allergens?.length ? b.allergens.map(escapeHtml).join(", ") : "None listed";
+    receiptModalBody.innerHTML = `
+      <div class="receipt-box">
+        <h4>Batch Details (#${b.listing_id})</h4>
+        <div><strong>Food:</strong> ${escapeHtml(b.food_name)}</div>
+        <div><strong>Category / Diet:</strong> ${escapeHtml(b.category)} · ${escapeHtml(b.diet)}</div>
+        <div><strong>Quantity:</strong> ${escapeHtml(b.quantity)}</div>
+        <div><strong>Allergens:</strong> ${allergens}</div>
+        <div><strong>Location:</strong> ${escapeHtml(b.location)}</div>
+      </div>
+      <div class="receipt-box">
+        <h4>Donor &amp; Receiver</h4>
+        <div><strong>Donor:</strong> ${escapeHtml(receipt.donor.label)} (#${receipt.donor.user_id})</div>
+        <div><strong>Donor details reviewed:</strong> ${receipt.donor.details_reviewed ? "Yes (admin checked)" : "No"}</div>
+        <div><strong>Receiver:</strong> ${escapeHtml(receipt.receiver.label)} (#${receipt.receiver.user_id})</div>
+        <div><strong>Receiver approved:</strong> ${receipt.receiver.approved ? "Yes" : "No"}</div>
+        <div><strong>Safety checklist:</strong> ${escapeHtml(receipt.safety_checklist.status_label)}</div>
+      </div>
+      <div class="receipt-box">
+        <h4>Handover &amp; Timestamps</h4>
+        <div><strong>Handover Code:</strong> <span class="pickup-code">${escapeHtml(receipt.handover.handover_code)}</span></div>
+        <div><strong>Claim ID:</strong> #${receipt.handover.claim_id}</div>
+        <div><strong>Prepared at:</strong> ${new Date(b.prepared_at).toLocaleString()}</div>
+        <div><strong>Claimed at:</strong> ${new Date(receipt.handover.claimed_at).toLocaleString()}</div>
+        <div><strong>Picked up at:</strong> ${receipt.handover.collected_at ? new Date(receipt.handover.collected_at).toLocaleString() : "Recorded"}</div>
+        <div><strong>Window end / Expiry:</strong> ${new Date(b.pickup_deadline).toLocaleString()}</div>
+      </div>
+    `;
+    if (receiptTextPreview) {
+      receiptTextPreview.textContent = textRes;
+      receiptTextPreview.classList.add("hidden");
+    }
+    if (toggleReceiptTextBtn) toggleReceiptTextBtn.textContent = "Text View";
+    receiptModal.classList.remove("hidden");
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+async function exportDemoEvidence() {
+  try {
+    const params = buildAuditQueryParams();
+    const qs = params.toString();
+    const bundle = await api(`/api/audit/export${qs ? `?${qs}` : ""}`);
+    triggerFileDownload(
+      "platerelay-audit-evidence.json",
+      JSON.stringify(bundle, null, 2),
+      "application/json"
+    );
+    showToast(`Exported demo evidence (${bundle.events.length} audit events, ${bundle.handover_receipts.length} receipts).`);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+if (toggleReceiptTextBtn && receiptTextPreview) {
+  toggleReceiptTextBtn.onclick = () => {
+    const showingText = receiptTextPreview.classList.toggle("hidden");
+    toggleReceiptTextBtn.textContent = showingText ? "Text View" : "Hide Text View";
+  };
+}
+if (closeReceiptModal && receiptModal) {
+  closeReceiptModal.onclick = () => receiptModal.classList.add("hidden");
+}
+if (downloadReceiptJsonBtn) {
+  downloadReceiptJsonBtn.onclick = () => {
+    if (activeReceiptListingId != null) window.downloadReceipt(activeReceiptListingId, "json");
+  };
+}
+if (downloadReceiptTextBtn) {
+  downloadReceiptTextBtn.onclick = () => {
+    if (activeReceiptListingId != null) window.downloadReceipt(activeReceiptListingId, "text");
+  };
+}
+if (printReceiptBtn) {
+  printReceiptBtn.onclick = () => {
+    if (!activeReceiptData) return;
+    document.body.classList.add("printing-receipt");
+    const cleanup = () => document.body.classList.remove("printing-receipt");
+    window.addEventListener("afterprint", cleanup, { once: true });
+    window.print();
+    setTimeout(cleanup, 1000);
+  };
+}
+
 // Tabs & Events
 document.querySelectorAll(".tab").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -901,10 +1207,25 @@ document.querySelectorAll(".tab").forEach((btn) => {
     document.getElementById(btn.dataset.tab).classList.add("active");
     if (btn.dataset.tab === "historyTab") loadHistory();
     if (btn.dataset.tab === "myListingsTab") loadMyListings();
+    if (btn.dataset.tab === "auditTab") loadAuditAndReceipts();
     if (btn.dataset.tab === "profileTab") loadProfile();
     if (btn.dataset.tab === "adminTab") loadAdminProfiles();
   });
 });
+
+if (auditBatchFilter) auditBatchFilter.addEventListener("change", loadAuditAndReceipts);
+if (auditTypeFilter) auditTypeFilter.addEventListener("change", loadAuditTrail);
+if (auditStatusFilter) auditStatusFilter.addEventListener("change", loadAuditTrail);
+if (clearAuditFiltersBtn) {
+  clearAuditFiltersBtn.onclick = () => {
+    if (auditBatchFilter) auditBatchFilter.value = "";
+    if (auditTypeFilter) auditTypeFilter.value = "";
+    if (auditStatusFilter) auditStatusFilter.value = "";
+    loadAuditAndReceipts();
+  };
+}
+if (refreshAuditBtn) refreshAuditBtn.onclick = loadAuditAndReceipts;
+if (exportEvidenceBtn) exportEvidenceBtn.onclick = exportDemoEvidence;
 
 userSelect.addEventListener("change", async () => {
   currentUser = users.find((u) => String(u.id) === userSelect.value);

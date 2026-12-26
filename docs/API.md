@@ -305,3 +305,36 @@ Replaces previously tagged sample listings (`is_sample = 1`) while preserving cu
 user-created listings (unless `clear_all: true`), and seeds clearly labeled `[SAMPLE]`
 synthetic presets relative to the clock without exposing pickup codes or making food-safety
 certification claims.
+
+## Append-only Audit Trail & Handover Receipts
+
+Every listing, claim, and profile transition appends an immutable row to `events` with
+`seq`, `listing_id`, `previous_status`, `new_status` (`OPEN`, `CLAIMED`, `PICKED_UP`,
+`RELISTED`, `EXPIRED`, `REMOVED`), `actor_role`, `actor_name`, `reason`, simulated/effective
+`created_at`, and a SHA-256 chain hash (`prev_hash` -> `entry_hash`). SQLite triggers
+prohibit `UPDATE` and `DELETE` on `events` (except resetting `is_sample = 1` presets), and
+there are no edit/delete endpoints.
+
+### GET /api/audit
+Requires `X-User-Id` (same role scoping as `/api/history`). Optional filters:
+`?listing_id=<int>&type=<event_type>&status=<new_status>`. Returns `events`, `integrity`,
+`available_types`, and `available_statuses`.
+
+### GET /api/audit/integrity
+Requires `X-User-Id`. Returns `{ "append_only": true, "integrity_ok": true, "total_events": ..., "hashed_events": ..., "legacy_unhashed": ..., "sequence_monotonic": true, "chain_breaks": 0, "tampered_event_ids": [] }`.
+
+### GET /api/audit/export
+Requires `X-User-Id`. Accepts the same optional filters as `/api/audit` plus `?download=1`.
+Returns an evidence bundle containing `integrity`, filtered `events`, accessible
+`handover_receipts`, `simulation_mode`, and the non-certification notice.
+
+### GET /api/receipts
+Requires `X-User-Id`. Lists completed handover receipts (`collected` pickups) visible to
+the caller's role (owning canteen, collecting agency, or admin).
+
+### GET /api/listings/{id}/receipt
+Requires `X-User-Id`. Accessible only to the owning canteen, collecting agency, or admin
+(`403` otherwise; `409` if the pickup is not completed). Optional `?format=text` returns a
+printable plain-text receipt; `?download=1` adds `Content-Disposition: attachment`.
+Receipts always include `non_certification_notice` ("not a food-safety certificate") and
+label synthetic sample records (`is_sample`, `sample_notice`).

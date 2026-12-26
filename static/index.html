@@ -59,6 +59,7 @@
     <button class="tab active" data-tab="listingsTab">Live Listings</button>
     <button class="tab" data-tab="postTab" id="postTabBtn">Post Surplus</button>
     <button class="tab" data-tab="historyTab">History & Claims</button>
+    <button class="tab" data-tab="auditTab" id="auditTabBtn">Audit Trail & Receipts</button>
     <button class="tab" data-tab="profileTab" id="profileTabBtn">Profile</button>
     <button class="tab" data-tab="adminTab" id="adminTabBtn">Admin Panel</button>
   </nav>
@@ -185,6 +186,51 @@
       <h3 style="margin-top: 24px;">Audit Event Log</h3>
       <div id="eventsList" class="stack"></div>
     </section>
+
+    <!-- AUDIT TRAIL & RECEIPTS -->
+    <section id="auditTab" class="tab-panel">
+      <div class="section-header">
+        <div>
+          <h2>Append-Only Audit Trail &amp; Handover Receipts</h2>
+          <p class="muted">Immutable state-transition log and printable/exportable handover receipts (not a food-safety certificate).</p>
+        </div>
+        <div class="card-actions">
+          <button type="button" id="exportEvidenceBtn" class="btn primary">Export Demo Evidence (JSON)</button>
+          <button type="button" id="refreshAuditBtn" class="btn secondary">Refresh</button>
+        </div>
+      </div>
+
+      <div id="auditIntegrityBanner" class="integrity-banner">
+        <span class="badge">Append-Only Log</span>
+        <span id="auditIntegrityText" class="muted">Checking integrity...</span>
+      </div>
+
+      <div class="filter-bar">
+        <label class="filter-field">Batch
+          <select id="auditBatchFilter">
+            <option value="">All Batches</option>
+          </select>
+        </label>
+        <label class="filter-field">Event Type
+          <select id="auditTypeFilter">
+            <option value="">All Event Types</option>
+          </select>
+        </label>
+        <label class="filter-field">New Status
+          <select id="auditStatusFilter">
+            <option value="">All Statuses</option>
+          </select>
+        </label>
+        <button type="button" id="clearAuditFiltersBtn" class="btn secondary btn-sm">Clear Filters</button>
+      </div>
+
+      <h3>Completed Handover Receipts</h3>
+      <div id="receiptsList" class="stack" style="margin-bottom: 24px;"></div>
+
+      <h3>Immutable State-Transition Audit Log</h3>
+      <div id="auditEventsList" class="stack"></div>
+    </section>
+
      <!-- PROFILE (CANTEEN & AGENCY) -->
     <section id="profileTab" class="tab-panel">
       <div class="card form-card">
@@ -269,6 +315,29 @@
       <div class="modal-actions">
         <button id="cancelReleaseModal" class="btn secondary">Cancel</button>
         <button id="confirmReleaseBtn" class="btn danger">Release Claim</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HANDOVER RECEIPT MODAL -->
+  <div id="receiptModal" class="modal hidden">
+    <div class="modal-content receipt-modal-content">
+      <div class="card-top">
+        <div>
+          <h3>Handover Receipt</h3>
+          <div id="receiptModalMeta" class="muted"></div>
+        </div>
+        <div id="receiptModalBadges" class="card-actions"></div>
+      </div>
+      <div id="receiptNonCertNotice" class="receipt-notice"></div>
+      <div id="receiptModalBody" class="receipt-grid"></div>
+      <pre id="receiptTextPreview" class="receipt-pre hidden"></pre>
+      <div class="modal-actions">
+        <button type="button" id="toggleReceiptTextBtn" class="btn secondary">Text View</button>
+        <button type="button" id="printReceiptBtn" class="btn secondary">Print</button>
+        <button type="button" id="downloadReceiptJsonBtn" class="btn secondary">Export JSON</button>
+        <button type="button" id="downloadReceiptTextBtn" class="btn primary">Export TXT</button>
+        <button type="button" id="closeReceiptModal" class="btn secondary">Close</button>
       </div>
     </div>
   </div>

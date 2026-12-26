@@ -95,5 +95,14 @@ Simulation Mode is off, the app defaults to live current time. Demo scenarios lo
 tagged `[SAMPLE]` synthetic/mock records (active surplus, competing agencies claim lock,
 missed pickup past `pickup_window_end`, and an expired batch) for demonstration only.
 
+## Append-only audit trail & handover receipts
+Every listing/claim state transition (`OPEN`, `CLAIMED`, `PICKED_UP`, `RELISTED`, `EXPIRED`,
+`REMOVED`) is recorded in an append-only SQLite log (`audit.py`) protected by SQLite
+`BEFORE UPDATE` / `BEFORE DELETE` triggers and SHA-256 hash chaining. Completed pickups
+generate a printable/exportable **Handover Receipt** (JSON and plain-text) containing batch
+details, donor/receiver labels, donor self-checklist confirmation status, handover code,
+timestamps, and an explicit non-certification notice (not a food-safety certificate). The
+**Audit Trail & Receipts** tab provides batch/event filtering and one-click evidence export.
+
 ## AI assistance
 AI coding tools helped write code, tests and docs.

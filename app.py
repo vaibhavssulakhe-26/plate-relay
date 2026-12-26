@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 from flask import Flask, g, jsonify, request, send_from_directory
 
+import audit
 import clock
 import db
 import rules
@@ -378,7 +379,17 @@ def create_app(db_path=None, samples=None):
         if photo:
             c.execute("INSERT INTO listing_photos (listing_id, mime, data) VALUES (?,?,?)",
                       (cur.lastrowid, photo[0], photo[1]))
-        db.log_event(c, "listing_created", listing_id=cur.lastrowid, actor_id=user["id"])
+        db.log_event(
+            c,
+            "listing_created",
+            listing_id=cur.lastrowid,
+            actor_id=user["id"],
+            previous_status=None,
+            new_status="OPEN",
+            actor_role=user["role"],
+            actor_name=user["name"],
+            reason="Surplus batch posted with safety checklist confirmed",
+        )
         c.commit()
         row = c.execute(LISTING_SELECT + "WHERE l.id = ?", (cur.lastrowid,)).fetchone()
         return jsonify(listing_json(row)), 201
@@ -453,7 +464,20 @@ def create_app(db_path=None, samples=None):
         )
         if cur.rowcount != 1:
             c.rollback()
-            get_listing(lid)  # 404 if it does not exist
+            existing = get_listing(lid)  # 404 if it does not exist
+            if existing["status"] == "claimed":
+                db.log_event(
+                    c,
+                    "claim_conflict",
+                    listing_id=lid,
+                    actor_id=user["id"],
+                    previous_status="CLAIMED",
+                    new_status="CLAIMED",
+                    actor_role=user["role"],
+                    actor_name=user["name"],
+                    reason="Competing claim blocked — batch already locked by another agency",
+                )
+                c.commit()
             raise ApiError(409, "Listing is not available to claim")
         missed = c.execute("SELECT 1 FROM claims WHERE listing_id = ? AND agency_id = ? AND status = 'missed'",
                            (lid, user["id"])).fetchone()
@@ -466,7 +490,17 @@ def create_app(db_path=None, samples=None):
         except sqlite3.IntegrityError:
             c.rollback()
             raise ApiError(409, "Listing already has an active claim")
-        db.log_event(c, "claimed", listing_id=lid, actor_id=user["id"])
+        db.log_event(
+            c,
+            "claimed",
+            listing_id=lid,
+            actor_id=user["id"],
+            previous_status="OPEN",
+            new_status="CLAIMED",
+            actor_role=user["role"],
+            actor_name=user["name"],
+            reason="Claimed by approved receiver agency",
+        )
         c.commit()
         row = c.execute(LISTING_SELECT + "WHERE l.id = ?", (lid,)).fetchone()
         return jsonify(claim_id=cl.lastrowid, pickup_code=code, listing=listing_json(row)), 201
@@ -492,7 +526,17 @@ def create_app(db_path=None, samples=None):
             c.rollback()
             raise ApiError(409, "Listing is no longer claimed")
         c.execute("UPDATE claims SET status = 'collected' WHERE id = ? AND status = 'active'", (claim["id"],))
-        db.log_event(c, "collected", listing_id=lid, actor_id=user["id"])
+        db.log_event(
+            c,
+            "collected",
+            listing_id=lid,
+            actor_id=user["id"],
+            previous_status="CLAIMED",
+            new_status="PICKED_UP",
+            actor_role=user["role"],
+            actor_name=user["name"],
+            reason=f"Handover confirmed (claim #{claim['id']})",
+        )
         c.commit()
         return jsonify(id=lid, status="collected")
 
@@ -508,7 +552,22 @@ def create_app(db_path=None, samples=None):
             raise ApiError(409, "Pickup window has not opened yet (opens %s)" % listing["pickup_start"])
         c = conn()
         new = close_claim(c, listing, claim, "missed")
-        db.log_event(c, "missed", listing_id=lid, actor_id=user["id"], detail="listing " + new)
+        db.log_event(
+            c,
+            "missed",
+            listing_id=lid,
+            actor_id=user["id"],
+            detail="listing " + new,
+            previous_status="CLAIMED",
+            new_status="RELISTED" if new == "available" else "EXPIRED",
+            actor_role=user["role"],
+            actor_name=user["name"],
+            reason=(
+                "Pickup marked missed by donor; batch reopened for claim"
+                if new == "available"
+                else "Pickup marked missed past deadline; batch expired"
+            ),
+        )
         c.commit()
         return jsonify(id=lid, status=new)
 
@@ -526,7 +585,18 @@ def create_app(db_path=None, samples=None):
             raise ApiError(400, "Validation failed", {"reason": "required non-empty string"})
         c = conn()
         new = close_claim(c, listing, claim, "cancelled", reason.strip())
-        db.log_event(c, "released", listing_id=lid, actor_id=user["id"], detail=reason.strip())
+        db.log_event(
+            c,
+            "released",
+            listing_id=lid,
+            actor_id=user["id"],
+            detail=reason.strip(),
+            previous_status="CLAIMED",
+            new_status="RELISTED" if new == "available" else "EXPIRED",
+            actor_role=user["role"],
+            actor_name=user["name"],
+            reason=reason.strip(),
+        )
         c.commit()
         return jsonify(id=lid, status=new)
 
@@ -535,12 +605,25 @@ def create_app(db_path=None, samples=None):
         user = current_user()
         listing = get_listing(lid)
         require_owner(user, listing)
+        raw_reason = body_dict().get("reason")
+        reason_text = raw_reason.strip() if isinstance(raw_reason, str) and raw_reason.strip() else "Cancelled by donor canteen"
         c = conn()
         cur = c.execute("UPDATE listings SET status = 'cancelled' WHERE id = ? AND status = 'available'", (lid,))
         if cur.rowcount != 1:
             c.rollback()
             raise ApiError(409, "Only unclaimed available listings can be cancelled")
-        db.log_event(c, "cancelled", listing_id=lid, actor_id=user["id"])
+        db.log_event(
+            c,
+            "cancelled",
+            listing_id=lid,
+            actor_id=user["id"],
+            detail=reason_text if isinstance(raw_reason, str) and raw_reason.strip() else None,
+            previous_status="OPEN",
+            new_status="REMOVED",
+            actor_role=user["role"],
+            actor_name=user["name"],
+            reason=reason_text,
+        )
         c.commit()
         return jsonify(id=lid, status="cancelled")
 
@@ -556,7 +639,22 @@ def create_app(db_path=None, samples=None):
         if cur.rowcount != 1:
             c.rollback()
             raise ApiError(404, "User not found")
-        db.log_event(c, event, actor_id=user["id"], detail=f"user {uid}")
+        trans = {
+            "user_approved": ("PENDING", "APPROVED"),
+            "user_blocked": ("ACTIVE", "BLOCKED"),
+            "user_unblocked": ("BLOCKED", "ACTIVE"),
+        }.get(event, (None, None))
+        db.log_event(
+            c,
+            event,
+            actor_id=user["id"],
+            detail=f"user {uid}",
+            previous_status=trans[0],
+            new_status=trans[1],
+            actor_role=user["role"],
+            actor_name=user["name"],
+            reason=f"User #{uid} {event.replace('user_', '')} by admin",
+        )
         c.commit()
         return jsonify(user_json(c.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()))
 
@@ -648,7 +746,16 @@ def create_app(db_path=None, samples=None):
             (user["id"], vals["org_name"], kind, vals["registration_number"], vals["contact_person"],
              vals["address"], now))
         c.execute("UPDATE users SET approved = 0 WHERE id = ?", (user["id"],))
-        db.log_event(c, "profile_submitted", actor_id=user["id"])
+        db.log_event(
+            c,
+            "profile_submitted",
+            actor_id=user["id"],
+            previous_status=old["status"].upper() if old else None,
+            new_status="PENDING",
+            actor_role=user["role"],
+            actor_name=user["name"],
+            reason="Profile details submitted for admin review",
+        )
         c.commit()
         p = c.execute("SELECT * FROM profiles WHERE user_id = ?", (user["id"],)).fetchone()
         return jsonify(profile_json(p, False))
@@ -681,7 +788,17 @@ def create_app(db_path=None, samples=None):
             c.rollback()
             raise ApiError(404, "Profile not found")
         c.execute("UPDATE users SET approved = ? WHERE id = ?", (1 if status == "verified" else 0, uid))
-        db.log_event(c, "profile_" + status, actor_id=admin["id"], detail=f"user {uid}")
+        db.log_event(
+            c,
+            "profile_" + status,
+            actor_id=admin["id"],
+            detail=f"user {uid}",
+            previous_status="PENDING",
+            new_status=status.upper(),
+            actor_role=admin["role"],
+            actor_name=admin["name"],
+            reason=reason or f"Profile #{uid} {status} by admin",
+        )
         c.commit()
         p = c.execute("SELECT * FROM profiles WHERE user_id = ?", (uid,)).fetchone()
         approved = c.execute("SELECT approved FROM users WHERE id = ?", (uid,)).fetchone()[0]
@@ -704,7 +821,9 @@ def create_app(db_path=None, samples=None):
     def history():
         user = current_user()
         c = conn()
-        cols = "e.id, e.listing_id, e.actor_id, e.type, e.detail, e.created_at"
+        cols = ("e.id, e.seq, e.listing_id, e.actor_id, e.actor_role, e.actor_name, "
+                "e.type, e.previous_status, e.new_status, e.reason, e.detail, e.created_at, "
+                "e.prev_hash, e.entry_hash")
         ccols = "cl.id, cl.listing_id, cl.agency_id, cl.status, cl.reason, cl.created_at"
         if user["role"] == "admin":
             events = c.execute(f"SELECT {cols} FROM events e ORDER BY e.id DESC").fetchall()
@@ -729,6 +848,118 @@ def create_app(db_path=None, samples=None):
                 f"SELECT {ccols}, cl.pickup_code FROM claims cl WHERE cl.agency_id = ? ORDER BY cl.id DESC",
                 (user["id"],))]
         return jsonify(events=[dict(r) for r in events], claims=claims)
+
+    # ---- append-only audit trail & handover receipts ---------------------
+    def _audit_filters():
+        raw_lid = request.args.get("listing_id")
+        listing_id = None
+        if raw_lid is not None and raw_lid.strip() != "":
+            try:
+                listing_id = int(raw_lid)
+            except ValueError:
+                raise ApiError(400, "Validation failed", {"listing_id": "must be an integer"})
+        event_type = (request.args.get("type") or "").strip() or None
+        new_status = (request.args.get("status") or "").strip() or None
+        return listing_id, event_type, new_status
+
+    @app.get("/api/audit")
+    def get_audit_trail():
+        user = current_user()
+        listing_id, event_type, new_status = _audit_filters()
+        data = audit.query_audit_trail(
+            conn(),
+            user,
+            listing_id=listing_id,
+            event_type=event_type,
+            new_status=new_status,
+        )
+        return jsonify(data)
+
+    @app.get("/api/audit/integrity")
+    def get_audit_integrity():
+        current_user()
+        return jsonify(audit.verify_integrity(conn()))
+
+    @app.get("/api/audit/export")
+    def export_audit_evidence():
+        user = current_user()
+        listing_id, event_type, new_status = _audit_filters()
+        c = conn()
+        trail = audit.query_audit_trail(
+            c,
+            user,
+            listing_id=listing_id,
+            event_type=event_type,
+            new_status=new_status,
+        )
+        receipts = audit.list_receipts_for_user(c, user)
+        if listing_id is not None:
+            receipts = [r for r in receipts if r["batch"]["listing_id"] == listing_id]
+        clock_state = clock.get_state(c)
+        bundle = {
+            "exported_at": clock_state["current_time"],
+            "simulation_mode": clock_state["simulation_mode"],
+            "exported_by": {"id": user["id"], "name": user["name"], "role": user["role"]},
+            "non_certification_notice": audit.NON_CERTIFICATION_RECEIPT_NOTICE,
+            "integrity": trail["integrity"],
+            "filters": {
+                "listing_id": listing_id,
+                "type": event_type,
+                "status": new_status,
+            },
+            "events": trail["events"],
+            "handover_receipts": receipts,
+        }
+        resp = app.response_class(
+            json.dumps(bundle, indent=2),
+            mimetype="application/json",
+        )
+        if request.args.get("download") == "1":
+            resp.headers["Content-Disposition"] = 'attachment; filename="platerelay-audit-evidence.json"'
+        return resp
+
+    @app.get("/api/receipts")
+    def list_receipts():
+        user = current_user()
+        return jsonify(audit.list_receipts_for_user(conn(), user))
+
+    @app.get("/api/listings/<int:lid>/receipt")
+    def get_listing_receipt(lid):
+        user = current_user()
+        try:
+            receipt = audit.build_receipt(conn(), lid, user)
+        except LookupError as exc:
+            raise ApiError(404, str(exc))
+        except PermissionError as exc:
+            raise ApiError(403, str(exc))
+        except ValueError as exc:
+            raise ApiError(409, str(exc))
+
+        fmt = (request.args.get("format") or "json").lower()
+        if fmt not in ("json", "text"):
+            raise ApiError(400, "Validation failed", {"format": "must be 'json' or 'text'"})
+
+        download = request.args.get("download") == "1"
+        if fmt == "text":
+            resp = app.response_class(
+                audit.format_receipt_text(receipt),
+                mimetype="text/plain; charset=utf-8",
+            )
+            if download:
+                resp.headers["Content-Disposition"] = (
+                    f'attachment; filename="platerelay-receipt-{lid}.txt"'
+                )
+            return resp
+
+        resp = app.response_class(
+            json.dumps(receipt, indent=2),
+            mimetype="application/json",
+        )
+        if download:
+            resp.headers["Content-Disposition"] = (
+                f'attachment; filename="platerelay-receipt-{lid}.json"'
+            )
+        return resp
 
     return app
 

@@ -25,6 +25,22 @@ def expire_listings(conn, now=None):
             conn.execute(
                 "UPDATE claims SET status = 'missed' WHERE listing_id = ? AND status = 'active'", (r["id"],)
             )
-        db.log_event(conn, "listing_expired", listing_id=r["id"], detail="was " + r["status"], created_at=now_dt)
+            reason = "Active claim marked missed at pickup deadline"
+            prev_status = "CLAIMED"
+        else:
+            reason = "Pickup deadline reached without collection"
+            prev_status = "OPEN"
+        db.log_event(
+            conn,
+            "listing_expired",
+            listing_id=r["id"],
+            detail="was " + r["status"],
+            created_at=now_dt,
+            previous_status=prev_status,
+            new_status="EXPIRED",
+            actor_role="system",
+            actor_name="Expiry Engine",
+            reason=reason,
+        )
     conn.commit()
     return n

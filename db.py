@@ -1,6 +1,7 @@
 import sqlite3
 from pathlib import Path
 
+import audit
 import clock
 
 SCHEMA = Path(__file__).with_name("schema.sql")
@@ -37,6 +38,20 @@ def init_db(path):
     for name, ddl in added.items():
         if name not in columns:
             conn.execute(f"ALTER TABLE listings ADD COLUMN {name} {ddl}")
+    event_columns = {row["name"] for row in conn.execute("PRAGMA table_info(events)")}
+    event_added = {
+        "previous_status": "TEXT",
+        "new_status": "TEXT",
+        "actor_role": "TEXT",
+        "actor_name": "TEXT",
+        "reason": "TEXT",
+        "seq": "INTEGER",
+        "prev_hash": "TEXT",
+        "entry_hash": "TEXT",
+    }
+    for name, ddl in event_added.items():
+        if name not in event_columns:
+            conn.execute(f"ALTER TABLE events ADD COLUMN {name} {ddl}")
     # Old rows: window opened when posted, hard expiry equals the deadline.
     conn.execute("UPDATE listings SET pickup_start = created_at WHERE pickup_start IS NULL")
     conn.execute("UPDATE listings SET expires_at = pickup_deadline WHERE expires_at IS NULL")
@@ -45,9 +60,29 @@ def init_db(path):
     conn.close()
 
 
-def log_event(conn, type_, listing_id=None, actor_id=None, detail=None, created_at=None):
-    ts = iso(created_at) if created_at is not None else iso(utcnow(conn))
-    conn.execute(
-        "INSERT INTO events (listing_id, actor_id, type, detail, created_at) VALUES (?,?,?,?,?)",
-        (listing_id, actor_id, type_, detail, ts),
+def log_event(
+    conn,
+    type_,
+    listing_id=None,
+    actor_id=None,
+    detail=None,
+    created_at=None,
+    previous_status=None,
+    new_status=None,
+    actor_role=None,
+    actor_name=None,
+    reason=None,
+):
+    return audit.append_event(
+        conn,
+        type_,
+        listing_id=listing_id,
+        actor_id=actor_id,
+        detail=detail,
+        created_at=created_at,
+        previous_status=previous_status,
+        new_status=new_status,
+        actor_role=actor_role,
+        actor_name=actor_name,
+        reason=reason,
     )
