@@ -6,16 +6,17 @@ def expire_listings(conn, now=None):
 
     Every UPDATE re-checks the old status so a concurrent change is never overwritten.
     """
-    now = db.iso(now or db.utcnow())
+    now_dt = now or db.utcnow(conn)
+    now_iso = db.iso(now_dt)
     rows = conn.execute(
         "SELECT id, status FROM listings WHERE status IN ('available','claimed') AND pickup_deadline <= ?",
-        (now,),
+        (now_iso,),
     ).fetchall()
     n = 0
     for r in rows:
         cur = conn.execute(
             "UPDATE listings SET status = 'expired' WHERE id = ? AND status = ? AND pickup_deadline <= ?",
-            (r["id"], r["status"], now),
+            (r["id"], r["status"], now_iso),
         )
         if cur.rowcount != 1:
             continue
@@ -24,6 +25,6 @@ def expire_listings(conn, now=None):
             conn.execute(
                 "UPDATE claims SET status = 'missed' WHERE listing_id = ? AND status = 'active'", (r["id"],)
             )
-        db.log_event(conn, "listing_expired", listing_id=r["id"], detail="was " + r["status"])
+        db.log_event(conn, "listing_expired", listing_id=r["id"], detail="was " + r["status"], created_at=now_dt)
     conn.commit()
     return n

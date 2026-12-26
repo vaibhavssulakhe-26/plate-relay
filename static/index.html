@@ -27,6 +27,33 @@
     </div>
   </header>
 
+  <section class="sim-bar" id="simBar" aria-label="Simulation Mode Clock and Demo Scenarios">
+    <div class="sim-status-group">
+      <span id="simModeBadge" class="badge sim-off">Simulation Mode: OFF (Live)</span>
+      <span id="simClockReadout" class="sim-clock-readout">--</span>
+      <span id="simOffsetReadout" class="muted sim-offset"></span>
+    </div>
+    <div class="sim-controls">
+      <div class="sim-clock-buttons">
+        <button type="button" id="simPlus15mBtn" class="btn secondary btn-sm">+15m</button>
+        <button type="button" id="simPlus1hBtn" class="btn secondary btn-sm">+1h</button>
+        <button type="button" id="simJumpExpiryBtn" class="btn secondary btn-sm">Jump to Expiry</button>
+        <button type="button" id="simResetClockBtn" class="btn secondary btn-sm" disabled>Reset Clock</button>
+      </div>
+      <div class="sim-demo-group">
+        <select id="demoPresetSelect" aria-label="Demo scenario preset">
+          <option value="all">All Demo Scenarios (Full Showcase)</option>
+          <option value="active_surplus">Active Canteen Surplus</option>
+          <option value="competing_claims">Competing Agencies Claim Race</option>
+          <option value="missed_pickup">Missed Pickup (Past Window)</option>
+          <option value="expired_batch">Expired Batch</option>
+        </select>
+        <button type="button" id="loadDemoScenariosBtn" class="btn primary btn-sm">Load Demo Scenarios</button>
+        <span class="badge sample-tag">Sample / Mock Data</span>
+      </div>
+    </div>
+  </section>
+
   <nav class="tabs">
     <button class="tab" data-tab="myListingsTab">My Listings</button>
     <button class="tab active" data-tab="listingsTab">Live Listings</button>

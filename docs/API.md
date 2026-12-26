@@ -118,7 +118,8 @@ Request:
   "location": "Central Canteen, Gate 2", "status": "available",
   "created_at": "2026-12-27T05:00:00Z", "checklist_accepted": true,
   "category": "cooked", "pickup_start": "2026-12-27T05:00:00Z",
-  "expires_at": "2026-12-27T09:30:00Z", "photo_url": "/api/listings/1/photo"
+  "expires_at": "2026-12-27T09:30:00Z", "photo_url": "/api/listings/1/photo",
+  "is_sample": false
 }
 ```
 `400`:
@@ -256,3 +257,51 @@ status `rejected`, stores the reason (shown to the user in `GET /api/profile`) a
 Demo data: approved demo users get fake verified profiles with `DEMO-` registration
 numbers (added on startup, also to an existing database). The unapproved demo
 canteen (id 4) has none, so you can show the submit-then-verify flow.
+
+## Judge Clock Simulator & Synthetic Demo Scenarios
+
+When Simulation Mode is off (default), all modules read real UTC wall-clock time via
+`clock.now()` / `db.utcnow()`. When enabled, a single shared simulated UTC timestamp
+stored in SQLite (`sim_clock`) is used across all requests and modules.
+
+### GET /api/clock
+Returns the shared clock state:
+```json
+{
+  "simulation_mode": false,
+  "current_time": "2026-12-26T20:30:00Z",
+  "real_time": "2026-12-26T20:30:00Z",
+  "simulated_time": null,
+  "offset_seconds": 0
+}
+```
+
+### POST /api/clock/advance
+Body: `{"minutes": 15}` or `{"hours": 1}` (positive finite numbers). Enables simulation
+mode if off, advances the shared clock, runs expiry, and returns the updated clock state
+plus `expired_count`. `400` on invalid or non-positive durations.
+
+### POST /api/clock/set
+Body: `{"time": "2026-12-27T12:00:00+05:30"}` (ISO 8601 with UTC offset). Sets the
+shared simulated clock explicitly, runs expiry, and returns the updated clock state plus
+`expired_count`.
+
+### POST /api/clock/jump-to-expiry
+Advances the simulated clock to 1 second past the earliest `available` or `claimed`
+listing's `pickup_deadline`, runs expiry, and returns the updated clock state plus
+`expired_count`, `jumped_to_listing_id`, and `jumped_to_food_name`. Returns `409` if
+there are no active listings.
+
+### POST /api/clock/reset
+Disables simulation mode and returns to live wall-clock time.
+
+### GET /api/demo/scenarios
+Lists available synthetic demo preset IDs (`all`, `active_surplus`, `competing_claims`,
+`missed_pickup`, `expired_batch`) and `mock_data_notice`.
+
+### POST /api/demo/scenarios
+Optional body: `{"preset": "all", "reset_clock": true, "clear_all": false}`.
+Replaces previously tagged sample listings (`is_sample = 1`) while preserving custom
+user-created listings (unless `clear_all: true`), and seeds clearly labeled `[SAMPLE]`
+synthetic presets relative to the clock without exposing pickup codes or making food-safety
+certification claims.

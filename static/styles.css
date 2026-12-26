@@ -40,6 +40,58 @@ body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg);
 .role-switcher { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; flex-wrap: wrap; }
 .role-switcher select { padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
 
+.sim-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 24px;
+  background: #f1f5f3;
+  border-bottom: 1px solid var(--border);
+}
+.sim-bar.active {
+  background: #eef4ff;
+  border-bottom-color: #bfd4fb;
+}
+.sim-status-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sim-clock-readout {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.sim-offset { font-size: 0.82rem; }
+.sim-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.sim-clock-buttons,
+.sim-demo-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.sim-demo-group select {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  font-size: 0.84rem;
+}
+.btn-sm { padding: 5px 10px; font-size: 0.82rem; }
+.badge.sim-on { background: #1d4ed8; color: #fff; }
+.badge.sim-off { background: #e2e8f0; color: #334155; }
+.badge.sample-tag { background: #ede9fe; color: #5b21b6; }
+
 .tabs {
   display: flex;
   gap: 6px;

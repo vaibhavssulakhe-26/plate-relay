@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS listings (
     pickup_start    TEXT,                           -- UTC; start of the pickup window
     expires_at      TEXT,                           -- UTC hard expiry, >= pickup_deadline
     has_photo       INTEGER NOT NULL DEFAULT 0,
+    is_sample       INTEGER NOT NULL DEFAULT 0,
     checklist_accepted INTEGER NOT NULL DEFAULT 0,  -- canteen confirmed safe storage + allergens listed
     status          TEXT NOT NULL DEFAULT 'available'
         CHECK (status IN ('available','claimed','collected','expired','cancelled')),
@@ -67,4 +68,12 @@ CREATE TABLE IF NOT EXISTS listing_photos (
     listing_id INTEGER PRIMARY KEY REFERENCES listings(id),
     mime       TEXT NOT NULL CHECK (mime IN ('image/jpeg','image/png')),
     data       BLOB NOT NULL
+);
+
+-- Single shared simulation clock state (disabled by default; row id = 1).
+CREATE TABLE IF NOT EXISTS sim_clock (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    enabled    INTEGER NOT NULL DEFAULT 0,
+    sim_time   TEXT,
+    updated_at TEXT
 );

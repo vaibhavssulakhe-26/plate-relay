@@ -6,6 +6,38 @@ let pendingReleaseListingId = null;
 let countdownTimer = null;
 let selectedPhotoDataUrl = null;
 
+// Shared simulated clock state (reads real time when simulationMode is false)
+const simClock = {
+  simulationMode: false,
+  serverTimeMs: Date.now(),
+  fetchedAtRealMs: Date.now(),
+  offsetSeconds: 0,
+  simulatedTimeIso: null,
+};
+
+function getAppNowMs() {
+  if (simClock.simulationMode) {
+    return simClock.serverTimeMs;
+  }
+  return simClock.serverTimeMs + (Date.now() - simClock.fetchedAtRealMs);
+}
+
+function getAppNowDate() {
+  return new Date(getAppNowMs());
+}
+
+function getAppNowIso() {
+  return getAppNowDate().toISOString();
+}
+
+window.PlateRelayClock = {
+  isSimulationMode: () => simClock.simulationMode,
+  nowMs: getAppNowMs,
+  nowDate: getAppNowDate,
+  nowIso: getAppNowIso,
+  getState: () => ({ ...simClock }),
+};
+
 const userSelect = document.getElementById("userSelect");
 const userBadge = document.getElementById("userBadge");
 const listingsGrid = document.getElementById("listingsGrid");
@@ -23,7 +55,19 @@ const postPhotoPreview = document.getElementById("postPhotoPreview");
 const toastEl = document.getElementById("toast");
 const myListingsList = document.getElementById("myListingsList");
 const refreshMyListingsBtn = document.getElementById("refreshMyListingsBtn");
+const refreshProfilesBtn = document.getElementById("refreshProfilesBtn");
 const statsLine = document.getElementById("statsLine");
+
+const simBar = document.getElementById("simBar");
+const simModeBadge = document.getElementById("simModeBadge");
+const simClockReadout = document.getElementById("simClockReadout");
+const simOffsetReadout = document.getElementById("simOffsetReadout");
+const simPlus15mBtn = document.getElementById("simPlus15mBtn");
+const simPlus1hBtn = document.getElementById("simPlus1hBtn");
+const simJumpExpiryBtn = document.getElementById("simJumpExpiryBtn");
+const simResetClockBtn = document.getElementById("simResetClockBtn");
+const demoPresetSelect = document.getElementById("demoPresetSelect");
+const loadDemoScenariosBtn = document.getElementById("loadDemoScenariosBtn");
 
 function showToast(msg, isError = false) {
   toastEl.textContent = msg;
@@ -61,8 +105,58 @@ function toIsoWithOffset(localValue) {
   );
 }
 
+function formatOffsetLabel(offsetSeconds) {
+  if (!offsetSeconds) return "";
+  const sign = offsetSeconds >= 0 ? "+" : "-";
+  const abs = Math.abs(offsetSeconds);
+  const hrs = Math.floor(abs / 3600);
+  const mins = Math.floor((abs % 3600) / 60);
+  const secs = abs % 60;
+  const parts = [];
+  if (hrs) parts.push(`${hrs}h`);
+  if (mins) parts.push(`${mins}m`);
+  if (!hrs && !mins) parts.push(`${secs}s`);
+  return `(${sign}${parts.join(" ")} vs real time)`;
+}
+
+function applyClockState(state) {
+  if (!state || !state.current_time) return;
+  simClock.simulationMode = Boolean(state.simulation_mode);
+  simClock.serverTimeMs = new Date(state.current_time).getTime();
+  simClock.fetchedAtRealMs = Date.now();
+  simClock.offsetSeconds = Number(state.offset_seconds || 0);
+  simClock.simulatedTimeIso = state.simulated_time || null;
+  renderSimClockBar();
+}
+
+function renderSimClockReadout() {
+  if (!simClockReadout) return;
+  const d = getAppNowDate();
+  simClockReadout.textContent = `${d.toLocaleString()} (${d.toISOString().replace(".000Z", "Z")})`;
+}
+
+function renderSimClockBar() {
+  if (!simBar) return;
+  simBar.classList.toggle("active", simClock.simulationMode);
+  if (simModeBadge) {
+    simModeBadge.textContent = simClock.simulationMode
+      ? "Simulation Mode: ON"
+      : "Simulation Mode: OFF (Live)";
+    simModeBadge.className = `badge ${simClock.simulationMode ? "sim-on" : "sim-off"}`;
+  }
+  renderSimClockReadout();
+  if (simOffsetReadout) {
+    simOffsetReadout.textContent = simClock.simulationMode
+      ? formatOffsetLabel(simClock.offsetSeconds)
+      : "";
+  }
+  if (simResetClockBtn) {
+    simResetClockBtn.disabled = !simClock.simulationMode;
+  }
+}
+
 function formatCountdown(deadlineIso) {
-  const diff = new Date(deadlineIso).getTime() - Date.now();
+  const diff = new Date(deadlineIso).getTime() - getAppNowMs();
   if (diff <= 0) return { text: "EXPIRED", urgent: true };
   const mins = Math.floor(diff / 60000);
   const secs = Math.floor((diff % 60000) / 1000);
@@ -80,6 +174,20 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+function renderListingBadges(l) {
+  const badges = [];
+  if (l.is_sample) {
+    badges.push(`<span class="badge sample-tag">SAMPLE / MOCK DATA</span>`);
+  }
+  if (l.safety_badge === "not_verified") {
+    const detail = (l.safety_reasons || []).join(", ");
+    badges.push(
+      `<span class="badge unapproved" title="${escapeHtml(detail)}">Safety not verified</span>`
+    );
+  }
+  return badges.join(" ");
+}
+
 function updateUserBadge() {
   if (!currentUser) {
     userBadge.textContent = "";
@@ -88,6 +196,75 @@ function updateUserBadge() {
   const status = currentUser.blocked ? "BLOCKED" : currentUser.approved ? "Approved" : "Pending approval";
   userBadge.textContent = `${currentUser.role} · ${status}`;
   userBadge.className = `badge ${currentUser.blocked ? "blocked" : !currentUser.approved ? "unapproved" : ""}`;
+}
+
+async function loadClock() {
+  try {
+    const state = await api("/api/clock");
+    applyClockState(state);
+  } catch (_err) {
+    renderSimClockBar();
+  }
+}
+
+async function refreshAllViews() {
+  await Promise.all([loadListings(), loadStats(), loadMyListings(), loadHistory()]);
+}
+
+async function advanceClock(delta) {
+  try {
+    const res = await api("/api/clock/advance", {
+      method: "POST",
+      body: JSON.stringify(delta),
+    });
+    applyClockState(res);
+    const label = delta.hours ? `+${delta.hours}h` : `+${delta.minutes}m`;
+    const extra = res.expired_count ? ` (${res.expired_count} expired)` : "";
+    showToast(`Simulation clock ${label}${extra}`);
+    await refreshAllViews();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function jumpToExpiry() {
+  try {
+    const res = await api("/api/clock/jump-to-expiry", { method: "POST" });
+    applyClockState(res);
+    showToast(
+      `Jumped to expiry of ${res.jumped_to_food_name || "next batch"} (${res.expired_count} expired)`
+    );
+    await refreshAllViews();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function resetClock() {
+  try {
+    const res = await api("/api/clock/reset", { method: "POST" });
+    applyClockState(res);
+    showToast("Simulation clock reset to live time.");
+    await refreshAllViews();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function loadDemoScenarios() {
+  const preset = demoPresetSelect ? demoPresetSelect.value : "all";
+  try {
+    const res = await api("/api/demo/scenarios", {
+      method: "POST",
+      body: JSON.stringify({ preset }),
+    });
+    if (res.clock) applyClockState(res.clock);
+    const n = res.summary?.listings_created ?? res.created_listings?.length ?? 0;
+    showToast(`Loaded ${n} synthetic sample/mock scenario listing(s) (${preset}).`);
+    await refreshAllViews();
+  } catch (err) {
+    showToast(err.message, true);
+  }
 }
 
 async function loadUsers() {
@@ -112,7 +289,7 @@ async function loadListings() {
 
 function renderListings() {
   if (!listings.length) {
-    listingsGrid.innerHTML = `<div class="card"><p class="muted">No available surplus listings right now. Switch to a canteen to post one.</p></div>`;
+    listingsGrid.innerHTML = `<div class="card"><p class="muted">No available surplus listings right now. Switch to a canteen to post one or click Load Demo Scenarios.</p></div>`;
     return;
   }
   listingsGrid.innerHTML = listings
@@ -121,6 +298,7 @@ function renderListings() {
       const allergens = l.allergens?.length ? l.allergens.map(escapeHtml).join(", ") : "None listed";
       const isAgency = currentUser?.role === "agency";
       const isOwner = currentUser?.role === "canteen" && currentUser?.id === l.canteen_id;
+      const extraBadges = renderListingBadges(l);
 
       return `
         <article class="card">
@@ -131,6 +309,8 @@ function renderListings() {
             </div>
             <span class="badge ${l.diet === "veg" ? "veg" : "non-veg"}">${escapeHtml(l.diet)}</span>
           </div>
+
+          ${extraBadges ? `<div class="card-actions">${extraBadges}</div>` : ""}
 
           ${l.photo_url ? `<img src="${escapeHtml(l.photo_url)}" alt="${escapeHtml(l.food_name)}" style="width:100%;max-height:180px;object-fit:cover;border-radius:8px;margin:8px 0;" />` : ""}
 
@@ -161,6 +341,7 @@ function renderListings() {
 function startCountdownTick() {
   clearInterval(countdownTimer);
   countdownTimer = setInterval(() => {
+    renderSimClockReadout();
     document.querySelectorAll(".countdown[data-deadline]").forEach((el) => {
       const cd = formatCountdown(el.dataset.deadline);
       el.textContent = cd.text;
@@ -194,8 +375,7 @@ document.getElementById("confirmClaimBtn").onclick = async () => {
     const res = await api(`/api/listings/${pendingClaimListingId}/claim`, { method: "POST" });
     document.getElementById("claimModal").classList.add("hidden");
     showToast(`Claimed! Pickup code: ${res.pickup_code}`);
-    await loadListings();
-    await loadHistory();
+    await refreshAllViews();
   } catch (err) {
     showToast(err.message, true);
   }
@@ -205,8 +385,7 @@ window.cancelListing = async (id) => {
   try {
     await api(`/api/listings/${id}/cancel`, { method: "POST" });
     showToast("Listing cancelled.");
-    await loadListings();
-    await loadHistory();
+    await refreshAllViews();
   } catch (err) {
     showToast(err.message, true);
   }
@@ -337,8 +516,7 @@ document.getElementById("postForm").addEventListener("submit", async (e) => {
     if (postPhotoPreview) postPhotoPreview.textContent = "";
     updatePublishState();
     showToast("Listing published!");
-    await loadListings();
-    await loadHistory();
+    await refreshAllViews();
     document.querySelector('[data-tab="listingsTab"]').click();
   } catch (err) {
     const fieldMsg = err.fields
@@ -412,8 +590,7 @@ window.confirmPickup = async (listingId) => {
       body: JSON.stringify({ code: code.trim() }),
     });
     showToast("Pickup confirmed!");
-    await loadListings();
-    await loadHistory();
+    await refreshAllViews();
   } catch (err) {
     showToast(err.message, true);
   }
@@ -424,8 +601,7 @@ window.markMissed = async (listingId) => {
   try {
     const res = await api(`/api/listings/${listingId}/missed`, { method: "POST" });
     showToast(`Marked missed. Listing is now: ${res.status}`);
-    await loadListings();
-    await loadHistory();
+    await refreshAllViews();
   } catch (err) {
     showToast(err.message, true);
   }
@@ -449,8 +625,7 @@ document.getElementById("confirmReleaseBtn").onclick = async () => {
     });
     document.getElementById("releaseModal").classList.add("hidden");
     showToast(`Claim released. Listing is now: ${res.status}`);
-    await loadListings();
-    await loadHistory();
+    await refreshAllViews();
   } catch (err) {
     showToast(err.message, true);
   }
@@ -470,7 +645,7 @@ function renderAdminUsers() {
         </div>
         <div class="card-actions">
           ${!u.approved ? `<button class="btn primary" onclick="approveUser(${u.id})">Approve</button>` : ""}
-          ${!u.blocked ? `<button class="btn danger" onclick="blockUser(${u.id})">Block</button>` : ""}
+          ${!u.blocked ? `<button class="btn danger" onclick="blockUser(${u.id})">Block</button>` : `<button class="btn secondary" onclick="unblockUser(${u.id})">Unblock</button>`}
         </div>
       </div>`
     )
@@ -492,6 +667,18 @@ window.blockUser = async (id) => {
     await api(`/api/users/${id}/block`, { method: "POST" });
     showToast(`User #${id} blocked.`);
     await loadUsers();
+    await loadListings();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+window.unblockUser = async (id) => {
+  try {
+    await api(`/api/users/${id}/unblock`, { method: "POST" });
+    showToast(`User #${id} unblocked.`);
+    await loadUsers();
+    await loadListings();
   } catch (err) {
     showToast(err.message, true);
   }
@@ -514,6 +701,7 @@ function renderMyListings(rows) {
   }
   const agency = currentUser && currentUser.role === "agency";
   myListingsList.innerHTML = rows.map((row) => {
+    const extraBadges = renderListingBadges(row);
     if (agency) {
       return `<div class="row-card">
         <div>
@@ -521,6 +709,7 @@ function renderMyListings(rows) {
           <div class="muted">${escapeHtml(row.canteen_name)} · listing ${escapeHtml(row.status)} · claim ${escapeHtml(row.claim_status)}</div>
         </div>
         <div class="card-actions">
+          ${extraBadges}
           ${row.pickup_code && row.claim_status === "active" ? `<span class="pickup-code">${escapeHtml(row.pickup_code)}</span>` : ""}
         </div>
       </div>`;
@@ -533,6 +722,7 @@ function renderMyListings(rows) {
         <div class="muted">${escapeHtml(row.location)} · deadline ${new Date(row.pickup_deadline).toLocaleString()}</div>
       </div>
       <div class="card-actions">
+        ${extraBadges}
         <span class="badge">${escapeHtml(row.status)}</span>
         ${row.checklist_accepted ? `<span class="badge">Safety checklist accepted</span>` : `<span class="badge unapproved">Safety checklist not accepted</span>`}
         ${row.claimed_by_name ? `<span class="badge">Claimed by ${escapeHtml(row.claimed_by_name)}</span>` : ""}
@@ -613,6 +803,7 @@ if (profileForm) {
       showToast("Profile saved.");
       await loadUsers();
       await loadProfile();
+      await loadListings();
     } catch (err) {
       const fieldMsg = err.fields
         ? " " + Object.entries(err.fields).map(([k, v]) => `${k}: ${v}`).join("; ")
@@ -665,6 +856,7 @@ window.verifyProfile = async (userId) => {
     showToast(`Profile for user #${userId} verified.`);
     await loadUsers();
     await loadAdminProfiles();
+    await loadListings();
   } catch (err) {
     showToast(err.message, true);
   }
@@ -681,6 +873,7 @@ window.rejectProfile = async (userId) => {
     showToast(`Profile for user #${userId} rejected.`);
     await loadUsers();
     await loadAdminProfiles();
+    await loadListings();
   } catch (err) {
     showToast(err.message, true);
   }
@@ -703,24 +896,24 @@ document.querySelectorAll(".tab").forEach((btn) => {
 userSelect.addEventListener("change", async () => {
   currentUser = users.find((u) => String(u.id) === userSelect.value);
   updateUserBadge();
-  await loadListings();
-  await loadHistory();
-  await loadProfile();
-  await loadAdminProfiles();
+  await Promise.all([refreshAllViews(), loadProfile(), loadAdminProfiles()]);
 });
 
 document.getElementById("refreshBtn").onclick = () => { loadListings(); loadStats(); };
 document.getElementById("refreshHistoryBtn").onclick = loadHistory;
-document.getElementById("refreshAdminBtn").onclick = loadUsers;
-const refreshProfilesBtn = document.getElementById("refreshProfilesBtn");
+document.getElementById("refreshAdminBtn").onclick = () => { loadUsers(); loadAdminProfiles(); };
 if (refreshProfilesBtn) refreshProfilesBtn.onclick = loadAdminProfiles;
 if (refreshMyListingsBtn) refreshMyListingsBtn.onclick = loadMyListings;
 
+if (simPlus15mBtn) simPlus15mBtn.onclick = () => advanceClock({ minutes: 15 });
+if (simPlus1hBtn) simPlus1hBtn.onclick = () => advanceClock({ hours: 1 });
+if (simJumpExpiryBtn) simJumpExpiryBtn.onclick = jumpToExpiry;
+if (simResetClockBtn) simResetClockBtn.onclick = resetClock;
+if (loadDemoScenariosBtn) loadDemoScenariosBtn.onclick = loadDemoScenarios;
+
 (async function init() {
+  await loadClock();
   await loadUsers();
-  await loadListings();
-  await loadStats();
-  await loadMyListings();
-  await loadProfile();
+  await Promise.all([refreshAllViews(), loadProfile(), loadAdminProfiles()]);
   startCountdownTick();
 })();

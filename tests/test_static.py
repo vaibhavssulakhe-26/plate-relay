@@ -18,7 +18,8 @@ def test_index_serves_frontend(tmp_path):
     assert response.status_code == 200
     text = response.get_data(as_text=True)
     for marker in ("My Listings", "Available Surplus Food", "Post Surplus", "Safety checklist",
-                   "History & Claims", "Admin Panel"):
+                   "History & Claims", "Admin Panel", "Simulation Mode", "Jump to Expiry",
+                   "Reset Clock", "Load Demo Scenarios", "Sample / Mock Data"):
         assert marker in text
     assert "/static/app.js" in text
     assert "/static/styles.css" in text
@@ -30,6 +31,9 @@ def test_static_assets_are_served(client):
     assert "/api/my/listings" in js
     assert "/api/listings/" in js
     assert "checklist_accepted" in js
+    assert "/api/clock/" in js
+    assert "/api/demo/scenarios" in js
+    assert "PlateRelayClock" in js
 
 
 def test_safety_checklist_api(client):

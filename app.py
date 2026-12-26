@@ -2,6 +2,7 @@ import json
 import base64
 import binascii
 import hmac
+import math
 import os
 import secrets
 import sqlite3
@@ -9,6 +10,7 @@ from datetime import datetime, timezone
 
 from flask import Flask, g, jsonify, request, send_from_directory
 
+import clock
 import db
 import rules
 import seed as seed_mod
@@ -76,6 +78,7 @@ def create_app(db_path=None, samples=None):
     app = Flask(__name__, static_folder="static", static_url_path="/static")
     app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_BYTES
     path = db_path or os.environ.get("PLATERELAY_DB", "platerelay.db")
+    app.config["DB_PATH"] = path
     db.init_db(path)
     seed_mod.seed(path)
     if samples is None:
@@ -145,6 +148,7 @@ def create_app(db_path=None, samples=None):
             "pickup_start": r["pickup_start"] or r["created_at"],
             "expires_at": r["expires_at"] or r["pickup_deadline"],
             "photo_url": "/api/listings/%d/photo" % r["id"] if r["has_photo"] else None,
+            "is_sample": bool(r["is_sample"]),
             **safety_fields(r),
         }
 
@@ -170,7 +174,9 @@ def create_app(db_path=None, samples=None):
     @app.before_request
     def expire_first():
         # Expiry runs before every listing read or action.
-        if request.path.startswith("/api/") and request.path != "/api/health":
+        if request.path.startswith("/api/") and request.path not in (
+            "/api/health", "/api/clock/reset", "/api/demo/scenarios"
+        ):
             rules.expire_listings(conn())
 
     @app.get("/")
@@ -180,6 +186,92 @@ def create_app(db_path=None, samples=None):
     @app.get("/api/health")
     def health():
         return jsonify(status="ok")
+
+    # ---- judge clock simulator & synthetic demo presets ------------------
+    @app.get("/api/clock")
+    def get_clock():
+        return jsonify(clock.get_state(conn()))
+
+    @app.post("/api/clock/advance")
+    def advance_clock():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise ApiError(400, "Body must be a JSON object")
+        units = {}
+        for unit in ("hours", "minutes", "seconds"):
+            val = data.get(unit, 0)
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
+                raise ApiError(400, "Validation failed", {unit: "must be a finite number"})
+            if val < 0:
+                raise ApiError(400, "Validation failed", {unit: "must not be negative"})
+            units[unit] = val
+        c = conn()
+        try:
+            state = clock.advance(c, **units)
+        except (ValueError, OverflowError) as exc:
+            raise ApiError(400, str(exc))
+        expired = rules.expire_listings(c)
+        return jsonify(**state, expired_count=expired)
+
+    @app.post("/api/clock/set")
+    def set_clock():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise ApiError(400, "Body must be a JSON object")
+        target = parse_time(data.get("time"))
+        if target is None:
+            raise ApiError(400, "Validation failed", {"time": "must be ISO 8601 with a UTC offset"})
+        c = conn()
+        state = clock.set_time(c, target)
+        expired = rules.expire_listings(c)
+        return jsonify(**state, expired_count=expired)
+
+    @app.post("/api/clock/jump-to-expiry")
+    def jump_to_expiry():
+        c = conn()
+        target = clock.next_expiry_target(c)
+        if target is None:
+            raise ApiError(409, "No active listings with an upcoming deadline")
+        state = clock.set_time(c, target["target_dt"])
+        expired = rules.expire_listings(c)
+        return jsonify(
+            **state,
+            expired_count=expired,
+            jumped_to_listing_id=target["listing_id"],
+            jumped_to_food_name=target["food_name"],
+        )
+
+    @app.post("/api/clock/reset")
+    def reset_clock():
+        return jsonify(clock.reset(conn()))
+
+    @app.get("/api/demo/scenarios")
+    def list_demo_scenarios():
+        return jsonify(
+            mock_data_notice=seed_mod.MOCK_DATA_NOTICE,
+            presets=list(seed_mod.DEMO_PRESETS),
+        )
+
+    @app.post("/api/demo/scenarios")
+    def load_demo_scenarios():
+        data = body_dict()
+        preset = data.get("preset", "all")
+        if not isinstance(preset, str) or preset not in seed_mod.DEMO_PRESET_IDS:
+            raise ApiError(
+                400,
+                "Validation failed",
+                {"preset": "must be one of: " + ", ".join(sorted(seed_mod.DEMO_PRESET_IDS))},
+            )
+        reset_clock = data.get("reset_clock", True)
+        clear_all = data.get("clear_all", False)
+        if not isinstance(reset_clock, bool):
+            raise ApiError(400, "Validation failed", {"reset_clock": "must be a boolean"})
+        if not isinstance(clear_all, bool):
+            raise ApiError(400, "Validation failed", {"clear_all": "must be a boolean"})
+        result = seed_mod.seed_scenarios(
+            conn(), preset=preset, reset_clock=reset_clock, clear_all=clear_all
+        )
+        return jsonify(result)
 
     NOTICE = ("PlateRelay does not certify food safety. Reviewing donor details is a manual check of "
               "typed registration details, not a food inspection. Canteens are responsible for safe "

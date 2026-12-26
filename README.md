@@ -87,5 +87,13 @@ and nothing is looked up against any official register. Changing details resets
 the profile to pending and removes approval until an admin verifies it again.
 Demo users get fake `DEMO-` profiles; see [docs/API.md](docs/API.md).
 
+## Simulation mode & synthetic demo presets
+The top **Simulation Mode** control bar (`+15m`, `+1h`, `Jump to Expiry`, `Reset Clock`)
+and **Load Demo Scenarios** preset loader drive a single shared simulated clock stored in
+SQLite (`clock.py` / `db.utcnow()` and `window.PlateRelayClock` on the frontend). When
+Simulation Mode is off, the app defaults to live current time. Demo scenarios load clearly
+tagged `[SAMPLE]` synthetic/mock records (active surplus, competing agencies claim lock,
+missed pickup past `pickup_window_end`, and an expired batch) for demonstration only.
+
 ## AI assistance
 AI coding tools helped write code, tests and docs.
