@@ -80,6 +80,8 @@ def ensure_users_and_profiles(conn):
             "INSERT INTO users (name, role, approved, blocked) VALUES (?,?,?,?)", DEMO_USERS
         )
         conn.commit()
+    db.backfill_zones(conn)
+    conn.commit()
     seed_profiles(conn)
 
 
@@ -187,14 +189,13 @@ def _insert_claim(conn, *, listing_id, agency_id, status, reason, created_at):
 
 def _clear_sample_data(conn, clear_all=False):
     if clear_all:
+        conn.execute("DELETE FROM demand_requests")
         conn.execute("DELETE FROM listing_photos")
-        conn.execute("DELETE FROM events")
         conn.execute("DELETE FROM claims")
         conn.execute("DELETE FROM listings")
         return
     sample_filter = "SELECT id FROM listings WHERE is_sample = 1"
     conn.execute(f"DELETE FROM listing_photos WHERE listing_id IN ({sample_filter})")
-    conn.execute(f"DELETE FROM events WHERE listing_id IN ({sample_filter})")
     conn.execute(f"DELETE FROM claims WHERE listing_id IN ({sample_filter})")
     conn.execute("DELETE FROM listings WHERE is_sample = 1")
 

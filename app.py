@@ -15,6 +15,7 @@ import clock
 import db
 import recovery
 import rules
+import zones
 import seed as seed_mod
 
 
@@ -136,7 +137,8 @@ def create_app(db_path=None, samples=None):
 
     def user_json(u):
         return {"id": u["id"], "name": u["name"], "role": u["role"],
-                "approved": bool(u["approved"]), "blocked": bool(u["blocked"])}
+                "approved": bool(u["approved"]), "blocked": bool(u["blocked"]),
+                "zone": u["zone"], "region": zones.region_of(u["zone"])}
 
     def listing_json(r):
         return {
@@ -148,6 +150,7 @@ def create_app(db_path=None, samples=None):
             "checklist_accepted": bool(r["checklist_accepted"]),
             "category": r["category"],
             "pickup_start": r["pickup_start"] or r["created_at"],
+            "zone": r["zone"], "region": zones.region_of(r["zone"]),
             "expires_at": r["expires_at"] or r["pickup_deadline"],
             "photo_url": "/api/listings/%d/photo" % r["id"] if r["has_photo"] else None,
             "is_sample": bool(r["is_sample"]),
@@ -273,10 +276,34 @@ def create_app(db_path=None, samples=None):
             raise ApiError(400, "Validation failed", {"reset_clock": "must be a boolean"})
         if not isinstance(clear_all, bool):
             raise ApiError(400, "Validation failed", {"clear_all": "must be a boolean"})
+        if clear_all and current_user()["role"] != "admin":
+            raise ApiError(403, "Only admins can clear all data")
         result = seed_mod.seed_scenarios(
             conn(), preset=preset, reset_clock=reset_clock, clear_all=clear_all
         )
         return jsonify(result)
+
+    def zone_filter(column):
+        """Read ?zone=&scope= -> (where_sql, params, order_sql). No params -> no filter."""
+        zone, scope = request.args.get("zone"), request.args.get("scope")
+        if zone is None and scope is None:
+            return "", (), ""
+        if zone is None:
+            raise ApiError(400, "Validation failed", {"zone": "required when scope is given"})
+        if zone not in zones.ZONE_REGION:
+            raise ApiError(400, "Validation failed", {"zone": "unknown zone; see GET /api/zones"})
+        scope = scope or "local"
+        if scope == "local":
+            return f" AND {column} = ? ", (zone,), ""
+        if scope == "region":
+            members = zones.REGION_ZONES[zones.ZONE_REGION[zone]]
+            marks = ",".join("?" * len(members))
+            return f" AND {column} IN ({marks}) ", tuple(members), f"({column} = '{zone}') DESC, "
+        raise ApiError(400, "Validation failed", {"scope": "must be 'local' or 'region'"})
+
+    @app.get("/api/zones")
+    def get_zones():
+        return jsonify(mock_data=True, notice=zones.MOCK_NOTICE, regions=zones.REGIONS)
 
     NOTICE = ("PlateRelay does not certify food safety. Reviewing donor details is a manual check of "
               "typed registration details, not a food inspection. Canteens are responsible for safe "
@@ -367,6 +394,9 @@ def create_app(db_path=None, samples=None):
                 photo = parse_photo(data["photo"])
             except ValueError as e:
                 errors["photo"] = str(e)
+        zone = data.get("zone", user["zone"])
+        if zone is not None and zone not in zones.ZONE_REGION:
+            errors["zone"] = "unknown zone; see GET /api/zones"
         if errors:
             raise ApiError(400, "Validation failed", errors)
 
@@ -374,11 +404,11 @@ def create_app(db_path=None, samples=None):
         cur = c.execute(
             "INSERT INTO listings (canteen_id, food_name, quantity, diet, allergens, prepared_at,"
             " pickup_deadline, location, checklist_accepted, status, created_at, category, pickup_start,"
-            " expires_at, has_photo) VALUES (?,?,?,?,?,?,?,?, 1, 'available', ?, ?, ?, ?, ?)",
+            " expires_at, has_photo, zone) VALUES (?,?,?,?,?,?,?,?, 1, 'available', ?, ?, ?, ?, ?, ?)",
             (user["id"], data["food_name"].strip(), str(data["quantity"]).strip(), diet,
              json.dumps([a.strip() for a in allergens]), db.iso(prepared), db.iso(deadline),
              data["location"].strip(), db.iso(now), category, db.iso(start), db.iso(expires),
-             1 if photo else 0),
+             1 if photo else 0, zone),
         )
         if photo:
             c.execute("INSERT INTO listing_photos (listing_id, mime, data) VALUES (?,?,?)",
@@ -413,9 +443,10 @@ def create_app(db_path=None, samples=None):
     def list_listings():
         c = conn()
         rules.expire_listings(c)
+        where, params, order = zone_filter("l.zone")  # zone is validated, safe to inline in order
         rows = c.execute(
-            LISTING_SELECT + "WHERE l.status = 'available' AND u.blocked = 0 "
-            "ORDER BY l.pickup_deadline ASC, l.id ASC"
+            LISTING_SELECT + "WHERE l.status = 'available' AND u.blocked = 0 " + where +
+            "ORDER BY " + order + "l.pickup_deadline ASC, l.id ASC", params
         ).fetchall()
         return jsonify([listing_json(r) for r in rows])
 
@@ -890,6 +921,87 @@ def create_app(db_path=None, samples=None):
         if not isinstance(reason, str) or not reason.strip():
             raise ApiError(400, "Validation failed", {"reason": "required non-empty string"})
         return review_profile(uid, "rejected", reason.strip())
+
+    # ---- demand tags (no auto-matching) ------------------------------------
+    def demand_json(r):
+        return {"id": r["id"], "agency_id": r["agency_id"], "agency_name": r["agency_name"],
+                "quantity": r["quantity"], "unit": r["unit"], "diet": r["diet"], "zone": r["zone"],
+                "region": zones.region_of(r["zone"]), "needed_by": r["needed_by"], "status": r["status"],
+                "created_at": r["created_at"], "closed_at": r["closed_at"]}
+
+    DEMAND_SELECT = ("SELECT d.*, u.name AS agency_name FROM demand_requests d "
+                     "JOIN users u ON u.id = d.agency_id ")
+
+    def approved_agency():
+        user = current_user()
+        if user["role"] != "agency" or not user["approved"]:
+            raise ApiError(403, "Only approved agencies can manage demand requests")
+        return user
+
+    @app.post("/api/demand")
+    def create_demand():
+        user = approved_agency()
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise ApiError(400, "Body must be a JSON object")
+        errors = {}
+        qty = data.get("quantity")
+        if isinstance(qty, bool) or not isinstance(qty, int) or qty <= 0 or qty > 1_000_000:
+            errors["quantity"] = "must be a positive integer"
+        unit = data.get("unit")
+        if not isinstance(unit, str) or not unit.strip() or len(unit.strip()) > 40:
+            errors["unit"] = "required non-empty string, at most 40 characters"
+        diet = data.get("diet")
+        if diet not in ("veg", "non-veg", "any"):
+            errors["diet"] = "must be 'veg', 'non-veg' or 'any'"
+        zone = data.get("zone", user["zone"])
+        if zone not in zones.ZONE_REGION:
+            errors["zone"] = "unknown zone; see GET /api/zones"
+        now = db.utcnow()
+        needed_by = parse_time(data.get("needed_by"))
+        if needed_by is None:
+            errors["needed_by"] = "must be ISO 8601 with a UTC offset"
+        elif needed_by <= now:
+            errors["needed_by"] = "must be in the future"
+        if errors:
+            raise ApiError(400, "Validation failed", errors)
+        c = conn()
+        cur = c.execute(
+            "INSERT INTO demand_requests (agency_id, quantity, unit, diet, zone, needed_by, status, created_at)"
+            " VALUES (?,?,?,?,?,?, 'open', ?)",
+            (user["id"], qty, unit.strip(), diet, zone, db.iso(needed_by), db.iso(now)))
+        db.log_event(c, "demand_created", actor_id=user["id"], detail=f"demand {cur.lastrowid}")
+        c.commit()
+        return jsonify(demand_json(c.execute(DEMAND_SELECT + "WHERE d.id = ?", (cur.lastrowid,)).fetchone())), 201
+
+    @app.post("/api/demand/<int:did>/close")
+    def close_demand(did):
+        user = approved_agency()
+        c = conn()
+        row = c.execute("SELECT * FROM demand_requests WHERE id = ?", (did,)).fetchone()
+        if row is None:
+            raise ApiError(404, "Demand request not found")
+        if row["agency_id"] != user["id"]:
+            raise ApiError(403, "Not your demand request")
+        cur = c.execute("UPDATE demand_requests SET status = 'closed', closed_at = ? WHERE id = ? AND status = 'open'",
+                        (db.iso(db.utcnow()), did))
+        if cur.rowcount != 1:
+            c.rollback()
+            raise ApiError(409, "Demand request is already closed")
+        db.log_event(c, "demand_closed", actor_id=user["id"], detail=f"demand {did}")
+        c.commit()
+        return jsonify(demand_json(c.execute(DEMAND_SELECT + "WHERE d.id = ?", (did,)).fetchone()))
+
+    @app.get("/api/demand")
+    def list_demand():
+        user = current_user()
+        if user["role"] not in ("canteen", "agency", "admin"):
+            raise ApiError(403, "Not allowed")
+        where, params, order = zone_filter("d.zone")
+        rows = conn().execute(
+            DEMAND_SELECT + "WHERE d.status = 'open' AND d.needed_by > ? " + where +
+            "ORDER BY " + order + "d.needed_by ASC, d.id ASC", (db.iso(db.utcnow()),) + params).fetchall()
+        return jsonify([demand_json(r) for r in rows])
 
     @app.get("/api/history")
     def history():

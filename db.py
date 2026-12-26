@@ -3,6 +3,7 @@ from pathlib import Path
 
 import audit
 import clock
+import zones
 
 SCHEMA = Path(__file__).with_name("schema.sql")
 
@@ -37,6 +38,7 @@ def init_db(path):
         "relist_count": "INTEGER NOT NULL DEFAULT 0",
         "recovery_status": "TEXT",
         "last_recovery_reason": "TEXT",
+        "zone": "TEXT",
     }
     for name, ddl in added.items():
         if name not in columns:
@@ -58,9 +60,28 @@ def init_db(path):
     # Old rows: window opened when posted, hard expiry equals the deadline.
     conn.execute("UPDATE listings SET pickup_start = created_at WHERE pickup_start IS NULL")
     conn.execute("UPDATE listings SET expires_at = pickup_deadline WHERE expires_at IS NULL")
+    # Zones (mock localities): users first, then listings inherit their canteen's zone.
+    if "zone" not in {row["name"] for row in conn.execute("PRAGMA table_info(users)")}:
+        conn.execute("ALTER TABLE users ADD COLUMN zone TEXT")
+    backfill_zones(conn)
+    # Any later insert without a zone (seed presets, old code paths) gets the canteen's zone.
+    conn.execute(
+        "CREATE TRIGGER IF NOT EXISTS listings_default_zone AFTER INSERT ON listings WHEN NEW.zone IS NULL "
+        "BEGIN UPDATE listings SET zone = (SELECT zone FROM users WHERE id = NEW.canteen_id) "
+        "WHERE id = NEW.id; END")
     clock.ensure_row(conn)
     conn.commit()
     conn.close()
+
+
+def backfill_zones(conn):
+    """Give zone-less canteens/agencies a mock zone, and zone-less listings their canteen's zone."""
+    for name, zone in zones.DEMO_USER_ZONES.items():
+        conn.execute("UPDATE users SET zone = ? WHERE zone IS NULL AND name = ?", (zone, name))
+    conn.execute("UPDATE users SET zone = ? WHERE zone IS NULL AND role IN ('canteen','agency')",
+                 (zones.DEFAULT_ZONE,))
+    conn.execute("UPDATE listings SET zone = (SELECT u.zone FROM users u WHERE u.id = listings.canteen_id) "
+                 "WHERE zone IS NULL")
 
 
 def log_event(

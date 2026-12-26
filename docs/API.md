@@ -28,12 +28,33 @@ always present, with `0` if none. Expiry runs first, so `expired` is current.
 No header needed.
 ```json
 [
-  {"id": 1, "name": "Admin", "role": "admin", "approved": true, "blocked": false},
-  {"id": 2, "name": "Central Canteen", "role": "canteen", "approved": true, "blocked": false},
-  {"id": 5, "name": "Helping Hands NGO", "role": "agency", "approved": true, "blocked": false}
+  {"id": 1, "name": "Admin", "role": "admin", "approved": true, "blocked": false, "zone": null, "region": null},
+  {"id": 2, "name": "Central Canteen", "role": "canteen", "approved": true, "blocked": false,
+   "zone": "market-road", "region": "central"},
+  {"id": 5, "name": "Helping Hands NGO", "role": "agency", "approved": true, "blocked": false,
+   "zone": "admin-block", "region": "central"}
 ]
 ```
 Seeded demo ids: 1 admin, 2-3 approved canteens, 4 unapproved canteen, 5-6 agencies.
+Seeded zones: Central Canteen `market-road`, North Hostel Canteen `hostel-block`,
+Unapproved Canteen `south-gate`, Helping Hands NGO `admin-block`, City Food Bank `north-gate`.
+Other canteens/agencies (including ones in an older database) get `main-campus`.
+
+## GET /api/zones
+No header needed. **Mock data**: made-up localities grouped into regions. No GPS or maps.
+```json
+{"mock_data": true,
+ "notice": "Mock localities for demonstration only. Not real geography; no GPS or maps are used.",
+ "regions": [
+   {"id": "north", "name": "North (mock)", "zones": [{"id": "hostel-block", "name": "Hostel Block"},
+     {"id": "north-gate", "name": "North Gate"}, {"id": "library-square", "name": "Library Square"}]},
+   {"id": "central", "name": "Central (mock)", "zones": [{"id": "market-road", "name": "Market Road"},
+     {"id": "admin-block", "name": "Admin Block"}, {"id": "main-campus", "name": "Main Campus"}]},
+   {"id": "south", "name": "South (mock)", "zones": [{"id": "south-gate", "name": "South Gate"},
+     {"id": "sports-complex", "name": "Sports Complex"}, {"id": "staff-quarters", "name": "Staff Quarters"}]}
+ ]}
+```
+Use the zone `id` values in `zone` fields and filters.
 
 ## GET /api/notice
 No header needed. Show this on every screen.
@@ -97,6 +118,8 @@ Request:
 ```
 - `diet`: `"veg"` or `"non-veg"`. `allergens`: list of strings (optional, default `[]`).
 - `checklist_accepted` must be exactly `true`: the canteen confirms the food was stored safely and allergens are listed. It is stored and returned on every listing.
+- Optional `zone`: a zone id from `GET /api/zones`; defaults to the canteen's zone (`400` if unknown).
+  Every listing in responses carries `zone` and `region`.
 - `pickup_deadline` is the **end of the pickup window**. It must be in the future and after `prepared_at`.
 - Optional time-window fields (all ISO 8601 with offset, returned in UTC):
   - `category`: `"cooked"` (default) or `"uncooked"`.
@@ -135,7 +158,13 @@ Listing JSON only ever carries `photo_url` (this path, or `null`), never the ima
 
 ## GET /api/listings
 No header needed. Returns only `available` listings from canteens that are not
-blocked, earliest `pickup_deadline` first. Listings past their deadline are marked `expired` first and so are not
+blocked, earliest `pickup_deadline` first.
+
+Optional zone filter: `?zone=<zone id>&scope=local|region`.
+- No params: all zones (unchanged behaviour).
+- `scope=local` (the default when only `zone` is given): listings in that zone only.
+- `scope=region`: every zone in that zone's region, **same zone first**, then earliest deadline.
+- `400` for an unknown zone, an unknown scope, or `scope` without `zone`. Listings past their deadline are marked `expired` first and so are not
 returned. Each item has the same shape as the POST response.
 ```json
 [ { "id": 1, "food_name": "Vegetable biryani", "status": "available", "...": "..." } ]
@@ -217,6 +246,35 @@ actions plus canteen/system events on listings it claimed. Admin: everything.
 Event types: `listing_created`, `claimed`, `collected`, `missed`, `released`,
 `cancelled`, `listing_expired`, `user_approved`, `user_blocked`.
 `pickup_code` appears in `claims` only for the claiming agency.
+
+## Demand tags
+Agencies post what they need. **No auto-matching**: canteens read them and decide.
+
+### POST /api/demand
+Approved, unblocked agency only (`403` otherwise).
+```json
+{"quantity": 40, "unit": "plates", "diet": "veg", "zone": "admin-block",
+ "needed_by": "2026-12-27T19:00:00+05:30"}
+```
+- `quantity`: positive integer (a string or decimal is rejected). `unit`: non-empty, max 40 chars.
+- `diet`: `veg`, `non-veg` or `any`. `zone`: optional, defaults to the agency's zone.
+- `needed_by`: ISO 8601 with offset, in the future.
+
+`201`:
+```json
+{"id": 3, "agency_id": 5, "agency_name": "Helping Hands NGO", "quantity": 40, "unit": "plates",
+ "diet": "veg", "zone": "admin-block", "region": "central", "needed_by": "2026-12-27T13:30:00Z",
+ "status": "open", "created_at": "2026-12-27T05:00:00Z", "closed_at": null}
+```
+
+### POST /api/demand/{id}/close
+The approved agency that created it. `200` returns it with `status: "closed"`.
+`403` not yours, `404` unknown, `409` already closed.
+
+### GET /api/demand
+Canteens, agencies and admins (`X-User-Id` required). Returns **open** requests whose
+`needed_by` is still in the future (expired ones are hidden), earliest `needed_by` first.
+Accepts the same `?zone=&scope=local|region` filter as `GET /api/listings`.
 
 ## Verification profiles
 Canteens (donors) and agencies (receivers) each have one profile. Verification
@@ -301,6 +359,9 @@ Lists available synthetic demo preset IDs (`all`, `active_surplus`, `competing_c
 
 ### POST /api/demo/scenarios
 Optional body: `{"preset": "all", "reset_clock": true, "clear_all": false}`.
+`clear_all: true` deletes **all** listings, claims, events, photos and demand requests and
+**requires an admin** `X-User-Id` (`401` without a user, `403` for non-admins). Loading
+presets without `clear_all` needs no header, as before.
 Replaces previously tagged sample listings (`is_sample = 1`) while preserving custom
 user-created listings (unless `clear_all: true`), and seeds clearly labeled `[SAMPLE]`
 synthetic presets relative to the clock without exposing pickup codes or making food-safety

@@ -3,7 +3,8 @@ CREATE TABLE IF NOT EXISTS users (
     name     TEXT NOT NULL,
     role     TEXT NOT NULL CHECK (role IN ('canteen','agency','admin')),
     approved INTEGER NOT NULL DEFAULT 0,
-    blocked  INTEGER NOT NULL DEFAULT 0
+    blocked  INTEGER NOT NULL DEFAULT 0,
+    zone     TEXT                       -- mock locality id (zones.py)
 );
 
 CREATE TABLE IF NOT EXISTS listings (
@@ -24,6 +25,7 @@ CREATE TABLE IF NOT EXISTS listings (
     relist_count    INTEGER NOT NULL DEFAULT 0,
     recovery_status TEXT,
     last_recovery_reason TEXT,
+    zone            TEXT,                           -- mock locality; defaults to the canteen's zone
     checklist_accepted INTEGER NOT NULL DEFAULT 0,  -- canteen confirmed safe storage + allergens listed
     status          TEXT NOT NULL DEFAULT 'available'
         CHECK (status IN ('available','claimed','collected','expired','cancelled')),
@@ -46,7 +48,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_claim ON claims(listing_id) WHE
 
 CREATE TABLE IF NOT EXISTS events (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    listing_id      INTEGER REFERENCES listings(id),
+    listing_id      INTEGER,
     actor_id        INTEGER REFERENCES users(id),
     type            TEXT NOT NULL,
     detail          TEXT,
@@ -102,3 +104,18 @@ CREATE TABLE IF NOT EXISTS sim_clock (
     sim_time   TEXT,
     updated_at TEXT
 );
+
+-- Demand tags: an approved agency says what it needs. No auto-matching.
+CREATE TABLE IF NOT EXISTS demand_requests (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id  INTEGER NOT NULL REFERENCES users(id),
+    quantity   INTEGER NOT NULL CHECK (quantity > 0),
+    unit       TEXT NOT NULL,
+    diet       TEXT NOT NULL CHECK (diet IN ('veg','non-veg','any')),
+    zone       TEXT NOT NULL,
+    needed_by  TEXT NOT NULL,          -- UTC ISO 8601
+    status     TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
+    created_at TEXT NOT NULL,
+    closed_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_demand_open ON demand_requests(status, needed_by);
