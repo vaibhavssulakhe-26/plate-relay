@@ -126,21 +126,24 @@ def advance(conn, *, hours=0, minutes=0, seconds=0):
 
 
 def next_expiry_target(conn):
-    """Return (listing_id, target_dt) just past the earliest active listing deadline, or None."""
+    """Return (listing_id, target_dt) just past the earliest active listing deadline or expires_at."""
     row = conn.execute(
-        "SELECT id, food_name, pickup_deadline FROM listings "
-        "WHERE status IN ('available', 'claimed') "
-        "ORDER BY pickup_deadline ASC, id ASC LIMIT 1"
+        "SELECT id, food_name, pickup_deadline, expires_at, "
+        "CASE WHEN expires_at IS NOT NULL AND expires_at < pickup_deadline "
+        "THEN expires_at ELSE pickup_deadline END AS effective_expiry "
+        "FROM listings "
+        "WHERE status IN ('available', 'claimed') AND COALESCE(flagged_unsafe, 0) = 0 "
+        "ORDER BY effective_expiry ASC, id ASC LIMIT 1"
     ).fetchone()
     if row is None:
         return None
-    deadline = parse_utc(row["pickup_deadline"])
+    deadline = parse_utc(row["effective_expiry"])
     if deadline is None:
         return None
     return {
         "listing_id": row["id"],
         "food_name": row["food_name"],
-        "deadline": row["pickup_deadline"],
+        "deadline": row["effective_expiry"],
         "target_dt": deadline + timedelta(seconds=1),
     }
 

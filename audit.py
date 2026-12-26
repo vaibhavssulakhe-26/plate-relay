@@ -30,6 +30,7 @@ DEFAULT_EVENT_META = {
     "recovery_expired": ("EXPIRED", "EXPIRED", "Batch marked expired after missed pickup"),
     "released": ("CLAIMED", "RELISTED", "Claim released by agency"),
     "cancelled": ("OPEN", "REMOVED", "Listing removed by donor canteen"),
+    "flagged_unsafe": ("OPEN", "REMOVED", "Batch flagged as unsafe/spoiled and removed"),
     "listing_expired": ("OPEN", "EXPIRED", "Pickup deadline reached"),
     "user_approved": ("PENDING", "APPROVED", "User approved by admin"),
     "user_blocked": ("ACTIVE", "BLOCKED", "User blocked by admin"),

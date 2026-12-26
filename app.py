@@ -157,6 +157,10 @@ def create_app(db_path=None, samples=None):
             "relist_count": int(r["relist_count"] or 0),
             "recovery_status": r["recovery_status"],
             "last_recovery_reason": r["last_recovery_reason"],
+            "flagged_unsafe": bool(r["flagged_unsafe"]) if "flagged_unsafe" in r.keys() else False,
+            "unsafe_reason": r["unsafe_reason"] if "unsafe_reason" in r.keys() else None,
+            "flagged_at": r["flagged_at"] if "flagged_at" in r.keys() else None,
+            **rules.window_fields(r, db.utcnow()),
             **safety_fields(r),
         }
 
@@ -173,6 +177,8 @@ def create_app(db_path=None, samples=None):
             reasons.append("donor_profile_" + status)  # donor_profile_pending / donor_profile_rejected
         if not r["checklist_accepted"]:
             reasons.append("checklist_not_accepted")
+        if "flagged_unsafe" in r.keys() and r["flagged_unsafe"]:
+            reasons.append("flagged_unsafe")
         return {"safety_badge": "not_verified" if reasons else None, "safety_reasons": reasons,
                 "donor_details_reviewed": status == "verified"}
 
@@ -445,8 +451,9 @@ def create_app(db_path=None, samples=None):
         rules.expire_listings(c)
         where, params, order = zone_filter("l.zone")  # zone is validated, safe to inline in order
         rows = c.execute(
-            LISTING_SELECT + "WHERE l.status = 'available' AND u.blocked = 0 " + where +
-            "ORDER BY " + order + "l.pickup_deadline ASC, l.id ASC", params
+            LISTING_SELECT + "WHERE l.status = 'available' AND COALESCE(l.flagged_unsafe, 0) = 0 "
+            "AND u.blocked = 0 " + where + "ORDER BY " + order + "l.pickup_deadline ASC, l.id ASC",
+            params,
         ).fetchall()
         return jsonify([listing_json(r) for r in rows])
 
@@ -473,8 +480,11 @@ def create_app(db_path=None, samples=None):
         return data if isinstance(data, dict) else {}
 
     def close_claim(c, listing, claim, claim_status, reason=None):
-        """Claim ends; listing reopens if the deadline is still ahead, else expires."""
-        new = "available" if listing["pickup_deadline"] > db.iso(db.utcnow()) else "expired"
+        """Claim ends; listing reopens if before deadline/hard expiry and not flagged, else expires."""
+        now_iso = db.iso(db.utcnow())
+        expires_ok = listing["expires_at"] is None or listing["expires_at"] > now_iso
+        not_flagged = not bool(listing["flagged_unsafe"])
+        new = "available" if (listing["pickup_deadline"] > now_iso and expires_ok and not_flagged) else "expired"
         cur = c.execute("UPDATE listings SET status = ? WHERE id = ? AND status = 'claimed'",
                         (new, listing["id"]))
         if cur.rowcount != 1:
@@ -493,13 +503,17 @@ def create_app(db_path=None, samples=None):
         code = f"{secrets.randbelow(10000):04d}"
         now = db.iso(db.utcnow())
         cur = c.execute(
-            "UPDATE listings SET status = 'claimed' WHERE id = ? AND status = 'available' AND pickup_deadline > ? "
+            "UPDATE listings SET status = 'claimed' WHERE id = ? AND status = 'available' "
+            "AND COALESCE(flagged_unsafe, 0) = 0 "
+            "AND pickup_deadline > ? AND (expires_at IS NULL OR expires_at > ?) "
             "AND canteen_id IN (SELECT id FROM users WHERE blocked = 0)",
-            (lid, now),
+            (lid, now, now),
         )
         if cur.rowcount != 1:
             c.rollback()
             existing = get_listing(lid)  # 404 if it does not exist
+            if existing["flagged_unsafe"]:
+                raise ApiError(409, "Listing was flagged unsafe/spoiled and removed")
             if existing["status"] == "claimed":
                 db.log_event(
                     c,
@@ -513,6 +527,10 @@ def create_app(db_path=None, samples=None):
                     reason="Competing claim blocked — batch already locked by another agency",
                 )
                 c.commit()
+            if existing["status"] == "expired" or existing["pickup_deadline"] <= now or (
+                existing["expires_at"] and existing["expires_at"] <= now
+            ):
+                raise ApiError(409, "Listing has expired and claiming is locked")
             raise ApiError(409, "Listing is not available to claim")
         missed = c.execute("SELECT 1 FROM claims WHERE listing_id = ? AND agency_id = ? AND status = 'missed'",
                            (lid, user["id"])).fetchone()
@@ -549,6 +567,8 @@ def create_app(db_path=None, samples=None):
         if not isinstance(code, str) or len(code) != 4 or not code.isdigit():
             raise ApiError(400, "Validation failed", {"code": "must be a 4-digit string"})
         claim = active_claim(lid)
+        if listing["flagged_unsafe"]:
+            raise ApiError(409, "Listing was flagged unsafe/spoiled and cannot be picked up")
         if listing["status"] != "claimed" or claim is None:
             raise ApiError(409, "Listing is not claimed")
         if listing["pickup_start"] and db.iso(db.utcnow()) < listing["pickup_start"]:
@@ -581,6 +601,8 @@ def create_app(db_path=None, samples=None):
         listing = get_listing(lid)
         require_owner(user, listing)
         claim = active_claim(lid)
+        if listing["flagged_unsafe"]:
+            raise ApiError(409, "Listing was flagged unsafe/spoiled and cannot be picked up")
         if listing["status"] != "claimed" or claim is None:
             raise ApiError(409, "Listing is not claimed")
         if listing["pickup_start"] and db.iso(db.utcnow()) < listing["pickup_start"]:
@@ -675,6 +697,118 @@ def create_app(db_path=None, samples=None):
         except RuntimeError as exc:
             raise ApiError(409, str(exc))
         return jsonify(result)
+
+    # ---- expiry & safe-window enforcement -------------------------------
+    @app.post("/api/listings/<int:lid>/flag-unsafe")
+    def flag_listing_unsafe(lid):
+        user = current_user()
+        if user["role"] not in ("canteen", "admin"):
+            raise ApiError(403, "Only canteens and admins can flag unsafe batches")
+        listing = get_listing(lid)
+        if user["role"] == "canteen" and listing["canteen_id"] != user["id"]:
+            raise ApiError(403, "Not your listing")
+        reason = body_dict().get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ApiError(400, "Validation failed", {"reason": "required non-empty string"})
+        clean_reason = reason.strip()
+        if listing["flagged_unsafe"]:
+            raise ApiError(409, "Listing is already flagged unsafe and removed")
+        if listing["status"] in ("collected", "cancelled"):
+            raise ApiError(409, f"Cannot flag listing in '{listing['status']}' status")
+
+        c = conn()
+        now_dt = db.utcnow(c)
+        now_iso = db.iso(now_dt)
+        prev_status = listing["status"]
+        cur = c.execute(
+            "UPDATE listings SET status = 'cancelled', flagged_unsafe = 1, unsafe_reason = ?, "
+            "flagged_at = ?, flagged_by = ?, recovery_status = 'removed_unsafe' "
+            "WHERE id = ? AND status = ? AND COALESCE(flagged_unsafe, 0) = 0",
+            (clean_reason, now_iso, user["id"], lid, prev_status),
+        )
+        if cur.rowcount != 1:
+            c.rollback()
+            raise ApiError(409, "Listing state changed concurrently")
+        c.execute(
+            "UPDATE claims SET status = 'cancelled', reason = ? WHERE listing_id = ? AND status = 'active'",
+            (f"Batch removed as unsafe/spoiled: {clean_reason}", lid),
+        )
+        prev_audit_map = {
+            "available": "OPEN",
+            "claimed": "CLAIMED",
+            "expired": "EXPIRED",
+        }
+        db.log_event(
+            c,
+            "flagged_unsafe",
+            listing_id=lid,
+            actor_id=user["id"],
+            detail=clean_reason,
+            created_at=now_dt,
+            previous_status=prev_audit_map.get(prev_status, prev_status.upper()),
+            new_status="REMOVED",
+            actor_role=user["role"],
+            actor_name=user["name"],
+            reason=f"Flagged unsafe/spoiled and removed: {clean_reason}",
+        )
+        c.commit()
+        return jsonify(
+            id=lid,
+            status="cancelled",
+            audit_status="REMOVED",
+            flagged_unsafe=True,
+            unsafe_reason=clean_reason,
+            flagged_at=now_iso,
+        )
+
+    @app.get("/api/enforcement")
+    def get_enforcement_summary():
+        user = current_user()
+        c = conn()
+        expired_now = rules.expire_listings(c)
+        clock_state = clock.get_state(c)
+
+        where = "1=1"
+        args = []
+        if user["role"] == "canteen":
+            where = "l.canteen_id = ?"
+            args.append(user["id"])
+        elif user["role"] == "agency":
+            where = "(l.status = 'available' OR EXISTS (SELECT 1 FROM claims cl WHERE cl.listing_id = l.id AND cl.agency_id = ?))"
+            args.append(user["id"])
+
+        rows = c.execute(
+            LISTING_SELECT + f"WHERE {where} ORDER BY l.pickup_deadline ASC, l.id ASC", args
+        ).fetchall()
+        items = [listing_json(r) for r in rows]
+        urgent = [
+            x for x in items
+            if x["status"] in ("available", "claimed") and x["urgency_level"] in ("critical", "warning")
+        ]
+        upcoming = [
+            x for x in items
+            if x["status"] in ("available", "claimed") and x["urgency_level"] == "upcoming"
+        ]
+        flagged = [x for x in items if x["flagged_unsafe"]]
+        expired = [x for x in items if x["status"] == "expired"]
+        return jsonify(
+            current_time=clock_state["current_time"],
+            simulation_mode=clock_state["simulation_mode"],
+            auto_expired_on_scan=expired_now,
+            thresholds={
+                "closing_soon_minutes": rules.CLOSING_SOON_MINUTES,
+                "critical_minutes": rules.CRITICAL_WINDOW_MINUTES,
+                "cooked_holding_caution_minutes": rules.COOKED_HOLDING_CAUTION_MINUTES,
+            },
+            counts={
+                "urgent": len(urgent),
+                "upcoming": len(upcoming),
+                "flagged_unsafe": len(flagged),
+                "expired": len(expired),
+            },
+            urgent_batches=urgent,
+            flagged_batches=flagged,
+        )
 
     @app.post("/api/listings/<int:lid>/release")
     def release(lid):

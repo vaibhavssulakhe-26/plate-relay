@@ -39,6 +39,10 @@ def init_db(path):
         "recovery_status": "TEXT",
         "last_recovery_reason": "TEXT",
         "zone": "TEXT",
+        "flagged_unsafe": "INTEGER NOT NULL DEFAULT 0",
+        "unsafe_reason": "TEXT",
+        "flagged_at": "TEXT",
+        "flagged_by": "INTEGER",
     }
     for name, ddl in added.items():
         if name not in columns:

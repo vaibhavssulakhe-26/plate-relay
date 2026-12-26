@@ -20,7 +20,8 @@ def test_index_serves_frontend(tmp_path):
     for marker in ("My Listings", "Available Surplus Food", "Post Surplus", "Safety checklist",
                    "History & Claims", "No-Show Recovery", "Audit Trail & Receipts", "Admin Panel",
                    "Simulation Mode", "Jump to Expiry", "Reset Clock", "Load Demo Scenarios",
-                   "Sample / Mock Data", "Export Demo Evidence", "Handover Receipt"):
+                   "Sample / Mock Data", "Export Demo Evidence", "Handover Receipt",
+                   "Flag &amp; Remove Spoiled / Unsafe Batch"):
         assert marker in text
     assert "/static/app.js" in text
     assert "/static/styles.css" in text
@@ -40,6 +41,8 @@ def test_static_assets_are_served(client):
     assert "/receipt" in js
     assert "/api/recovery" in js
     assert "/recover" in js
+    assert "/flag-unsafe" in js
+    assert "/api/enforcement" in js
 
 
 def test_safety_checklist_api(client):

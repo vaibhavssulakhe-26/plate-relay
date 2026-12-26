@@ -111,5 +111,14 @@ the **No-Show Recovery** tab. Donors or admins can **Relist as OPEN** (up to 3 t
 the no-show agency blocked) when at least 15 minutes remain before `expires_at`, or **Mark
 EXPIRED** when no safe window buffer remains; all recovery decisions append to the audit log.
 
+## Expiry & safe-window enforcement
+Claiming is automatically locked and batches are marked `expired` whenever the active or
+simulated clock reaches `pickup_deadline` or `expires_at`. Listing cards compute live
+remaining window urgency (`<= 30m` warning, `<= 15m` critical, `upcoming`, `holding_age_minutes`,
+and advisory holding-time caution for cooked batches >= 4h since preparation). Donors or
+admins can **Flag Unsafe / Spoiled** batches (`POST /api/listings/<id>/flag-unsafe`) to
+immediately remove compromised listings, cancel active claims, and append `REMOVED`
+transitions to the audit trail without making food-safety certification claims.
+
 ## AI assistance
 AI coding tools helped write code, tests and docs.

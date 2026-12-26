@@ -90,6 +90,7 @@
         <button id="refreshBtn" class="btn secondary">Refresh</button>
       </div>
       <div id="statsLine" class="stats-line"></div>
+      <div id="enforcementLine" class="enforcement-line hidden"></div>
       <div id="listingsGrid" class="grid"></div>
     </section>
 
@@ -333,6 +334,26 @@
       <div class="modal-actions">
         <button id="cancelReleaseModal" class="btn secondary">Cancel</button>
         <button id="confirmReleaseBtn" class="btn danger">Release Claim</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FLAG UNSAFE / SPOILED MODAL -->
+  <div id="flagUnsafeModal" class="modal hidden">
+    <div class="modal-content">
+      <h3>Flag &amp; Remove Spoiled / Unsafe Batch</h3>
+      <p id="flagUnsafeModalTitle" class="muted"></p>
+      <div class="quick-reason-chips">
+        <button type="button" class="btn secondary btn-sm flag-preset-btn" data-reason="Temperature holding breached">Temp Breach</button>
+        <button type="button" class="btn secondary btn-sm flag-preset-btn" data-reason="Suspected spoilage or off odor">Suspected Spoilage</button>
+        <button type="button" class="btn secondary btn-sm flag-preset-btn" data-reason="Container seal compromised">Damaged Seal</button>
+      </div>
+      <label>Reason (required)
+        <input type="text" id="flagUnsafeReasonInput" placeholder="e.g. Temperature holding lost" />
+      </label>
+      <div class="modal-actions">
+        <button type="button" id="cancelFlagUnsafeModal" class="btn secondary">Cancel</button>
+        <button type="button" id="confirmFlagUnsafeBtn" class="btn danger">Flag &amp; Remove Batch</button>
       </div>
     </div>
   </div>

@@ -422,3 +422,26 @@ Body: `{"action": "relist" | "expire", "reason": "...", "new_pickup_deadline": "
 - `action: "expire"`: Finalizes the batch as `expired` (`EXPIRED` in the audit log) with
   `recovery_status: "expired_final"`.
 Both paths append immutable transitions to Feature 9's audit log.
+
+## Expiry & Safe-Window Enforcement
+
+Every listing response computes time-window metrics against the active clock (`db.utcnow()`):
+`remaining_window_seconds`, `remaining_expiry_seconds`, `holding_age_minutes`,
+`window_phase` (`upcoming`, `active`, `closing_soon`, `expired`, `removed_unsafe`,
+`collected`, `cancelled`), `urgency_level` (`normal`, `warning` <=30m, `critical` <=15m,
+`upcoming`, `expired`, `removed`, `completed`), `claiming_locked`, and `window_caution`
+(when a cooked batch has been held >= 4h since `prepared_at`, advisory only).
+Claims are locked and batches are auto-expired as soon as `now >= pickup_deadline` or
+`now >= expires_at`.
+
+### POST /api/listings/{id}/flag-unsafe
+Owning canteen or admin (`403` otherwise; `409` if already collected, cancelled, or flagged).
+Body: `{"reason": "Temperature holding breached"}` (required non-empty string). Marks
+`flagged_unsafe = true`, removes the batch (`status = "cancelled"`), cancels any active claim,
+adds `"flagged_unsafe"` to `safety_reasons`, and appends a `flagged_unsafe` (`REMOVED`)
+transition to Feature 9's audit log.
+
+### GET /api/enforcement
+Requires `X-User-Id`. Runs expiry scan against the active clock and returns role-scoped
+urgency thresholds, counts (`urgent`, `upcoming`, `flagged_unsafe`, `expired`),
+`urgent_batches`, and `flagged_batches`.

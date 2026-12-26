@@ -390,3 +390,29 @@ form input, form select { padding: 8px 10px; border: 1px solid var(--border); bo
 }
 .badge.buffer-ok { background: #e6f6ec; color: #166534; }
 .badge.buffer-bad { background: #fee2e2; color: #991b1b; }
+
+.enforcement-line {
+  margin-top: 6px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.card.urgency-critical { border-color: #ef4444; box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.25); }
+.card.urgency-warning { border-color: #f59e0b; }
+.badge.urgency-critical { background: #dc2626; color: #fff; }
+.badge.urgency-warning { background: #fef3c7; color: #92400e; }
+.badge.urgency-upcoming { background: #e0f2fe; color: #075985; }
+.badge.unsafe-flagged { background: #991b1b; color: #fff; }
+.window-caution-box {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border: 1px solid #f0d799;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+}
+.quick-reason-chips { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -26,6 +26,10 @@ CREATE TABLE IF NOT EXISTS listings (
     recovery_status TEXT,
     last_recovery_reason TEXT,
     zone            TEXT,                           -- mock locality; defaults to the canteen's zone
+    flagged_unsafe  INTEGER NOT NULL DEFAULT 0,
+    unsafe_reason   TEXT,
+    flagged_at      TEXT,
+    flagged_by      INTEGER REFERENCES users(id),
     checklist_accepted INTEGER NOT NULL DEFAULT 0,  -- canteen confirmed safe storage + allergens listed
     status          TEXT NOT NULL DEFAULT 'available'
         CHECK (status IN ('available','claimed','collected','expired','cancelled')),

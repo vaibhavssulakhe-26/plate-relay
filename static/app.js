@@ -94,9 +94,11 @@ const recoveryTabBtn = document.getElementById("recoveryTabBtn");
 const refreshRecoveryBtn = document.getElementById("refreshRecoveryBtn");
 const recoveryPendingList = document.getElementById("recoveryPendingList");
 const recoveryResolvedList = document.getElementById("recoveryResolvedList");
+const enforcementLine = document.getElementById("enforcementLine");
 
 let activeReceiptListingId = null;
 let activeReceiptData = null;
+let pendingFlagUnsafeListingId = null;
 
 function showToast(msg, isError = false) {
   toastEl.textContent = msg;
@@ -208,6 +210,9 @@ function renderListingBadges(l) {
   if (l.is_sample) {
     badges.push(`<span class="badge sample-tag">SAMPLE / MOCK DATA</span>`);
   }
+  if (l.flagged_unsafe) {
+    badges.push(`<span class="badge unsafe-flagged" title="${escapeHtml(l.unsafe_reason || "")}">Removed: Unsafe / Spoiled</span>`);
+  }
   if (l.relist_count > 0) {
     badges.push(`<span class="badge" title="${escapeHtml(l.last_recovery_reason || "")}">Relisted (${l.relist_count}x)</span>`);
   }
@@ -218,6 +223,53 @@ function renderListingBadges(l) {
     );
   }
   return badges.join(" ");
+}
+
+function getWindowUrgencyInfo(l) {
+  const nowMs = getAppNowMs();
+  const startMs = new Date(l.pickup_start || l.created_at).getTime();
+  const deadlineMs = new Date(l.pickup_deadline).getTime();
+  const expiresMs = new Date(l.expires_at || l.pickup_deadline).getTime();
+  const preparedMs = new Date(l.prepared_at).getTime();
+
+  const holdingMins = Math.max(0, Math.floor((nowMs - preparedMs) / 60000));
+  const remWindowSec = Math.max(0, Math.floor((deadlineMs - nowMs) / 1000));
+  const remExpirySec = Math.max(0, Math.floor((expiresMs - nowMs) / 1000));
+  const expired = Boolean(l.flagged_unsafe || l.status === "expired" || remWindowSec <= 0 || remExpirySec <= 0);
+  const upcoming = !expired && nowMs < startMs;
+  const remMins = Math.ceil(remWindowSec / 60);
+
+  let level = "normal";
+  let badgeText = "Window Open";
+  let badgeClass = "";
+  if (l.flagged_unsafe) {
+    level = "removed";
+    badgeText = "Flagged Unsafe / Removed";
+    badgeClass = "unsafe-flagged";
+  } else if (expired) {
+    level = "expired";
+    badgeText = "Expired — Claim Locked";
+    badgeClass = "blocked";
+  } else if (upcoming) {
+    const minsToOpen = Math.max(1, Math.ceil((startMs - nowMs) / 60000));
+    level = "upcoming";
+    badgeText = `Opens in ${minsToOpen}m`;
+    badgeClass = "urgency-upcoming";
+  } else if (remWindowSec <= 15 * 60) {
+    level = "critical";
+    badgeText = `CRITICAL: ${remMins}m left`;
+    badgeClass = "urgency-critical";
+  } else if (remWindowSec <= 30 * 60) {
+    level = "warning";
+    badgeText = `URGENT: ${remMins}m left`;
+    badgeClass = "urgency-warning";
+  } else {
+    const hrs = Math.floor(remMins / 60);
+    const mins = remMins % 60;
+    badgeText = hrs > 0 ? `Window Open (${hrs}h ${mins}m left)` : `Window Open (${remMins}m left)`;
+  }
+
+  return { level, badgeText, badgeClass, expired, upcoming, holdingMins };
 }
 
 
@@ -252,7 +304,7 @@ async function loadClock() {
 }
 
 async function refreshAllViews() {
-  await Promise.all([loadListings(), loadStats(), loadMyListings(), loadHistory(), loadAuditAndReceipts(), loadRecovery()]);
+  await Promise.all([loadListings(), loadStats(), loadEnforcementSummary(), loadMyListings(), loadHistory(), loadAuditAndReceipts(), loadRecovery()]);
 }
 
 async function advanceClock(delta) {
@@ -339,13 +391,20 @@ function renderListings() {
   listingsGrid.innerHTML = listings
     .map((l) => {
       const cd = formatCountdown(l.pickup_deadline);
+      const uw = getWindowUrgencyInfo(l);
       const allergens = l.allergens?.length ? l.allergens.map(escapeHtml).join(", ") : "None listed";
       const isAgency = currentUser?.role === "agency";
       const isOwner = currentUser?.role === "canteen" && currentUser?.id === l.canteen_id;
+      const canFlag = isOwner || currentUser?.role === "admin";
       const extraBadges = renderListingBadges(l);
+      const heldHrs = Math.floor(uw.holdingMins / 60);
+      const heldRem = uw.holdingMins % 60;
+      const heldText = heldHrs > 0 ? `${heldHrs}h ${heldRem}m` : `${uw.holdingMins}m`;
+      const cardUrgencyClass = uw.level === "critical" ? "urgency-critical" : uw.level === "warning" ? "urgency-warning" : "";
+      const claimLocked = Boolean(l.claiming_locked || uw.expired);
 
       return `
-        <article class="card">
+        <article class="card ${cardUrgencyClass}">
           <div class="card-top">
             <div>
               <div class="card-title">${escapeHtml(l.food_name)}</div>
@@ -354,13 +413,18 @@ function renderListings() {
             <span class="badge ${l.diet === "veg" ? "veg" : "non-veg"}">${escapeHtml(l.diet)}</span>
           </div>
 
-          ${extraBadges ? `<div class="card-actions">${extraBadges}</div>` : ""}
+          <div class="card-actions">
+            <span class="badge ${uw.badgeClass}" data-urgency-listing="${l.id}">${escapeHtml(uw.badgeText)}</span>
+            ${extraBadges}
+          </div>
+
+          ${l.window_caution ? `<div class="window-caution-box">${escapeHtml(l.window_caution)}</div>` : ""}
 
           ${l.photo_url ? `<img src="${escapeHtml(l.photo_url)}" alt="${escapeHtml(l.food_name)}" style="width:100%;max-height:180px;object-fit:cover;border-radius:8px;margin:8px 0;" />` : ""}
 
           <div class="meta">
             <span><strong>Quantity:</strong> ${escapeHtml(l.quantity)}</span>
-            <span><strong>Category:</strong> ${escapeHtml(l.category || "cooked")}</span>
+            <span><strong>Category:</strong> ${escapeHtml(l.category || "cooked")} · <strong>Held since prep:</strong> ${heldText}</span>
             <span><strong>Location:</strong> ${escapeHtml(l.location)}</span>
             <span><strong>Allergens:</strong> ${allergens}</span>
             ${l.pickup_start ? `<span><strong>Pickup starts:</strong> ${new Date(l.pickup_start).toLocaleString()}</span>` : ""}
@@ -373,8 +437,9 @@ function renderListings() {
           </div>
 
           <div class="card-actions">
-            ${isAgency ? `<button class="btn primary" onclick="openClaimModal(${l.id}, this.closest('.card').querySelector('.card-title').textContent)">Claim Food</button>` : ""}
-            ${isOwner ? `<button class="btn danger" onclick="cancelListing(${l.id})">Cancel Listing</button>` : ""}
+            ${isAgency ? `<button class="btn primary" data-claim-btn="${l.id}" ${claimLocked ? "disabled" : ""} onclick="openClaimModal(${l.id}, this.closest('.card').querySelector('.card-title').textContent)">${claimLocked ? "Claim Locked (Expired)" : "Claim Food"}</button>` : ""}
+            ${isOwner ? `<button class="btn secondary" onclick="cancelListing(${l.id})">Cancel Listing</button>` : ""}
+            ${canFlag ? `<button class="btn danger" onclick="openFlagUnsafeModal(${l.id}, this.closest('.card').querySelector('.card-title').textContent)">Flag Unsafe / Spoiled</button>` : ""}
           </div>
         </article>
       `;
@@ -390,6 +455,19 @@ function startCountdownTick() {
       const cd = formatCountdown(el.dataset.deadline);
       el.textContent = cd.text;
       el.classList.toggle("urgent", cd.urgent);
+    });
+    listings.forEach((l) => {
+      const uw = getWindowUrgencyInfo(l);
+      const badgeEl = document.querySelector(`[data-urgency-listing="${l.id}"]`);
+      if (badgeEl) {
+        badgeEl.textContent = uw.badgeText;
+        badgeEl.className = `badge ${uw.badgeClass}`;
+      }
+      const btnEl = document.querySelector(`[data-claim-btn="${l.id}"]`);
+      if (btnEl && uw.expired) {
+        btnEl.disabled = true;
+        btnEl.textContent = "Claim Locked (Expired)";
+      }
     });
   }, 1000);
 }
@@ -597,6 +675,7 @@ async function loadHistory() {
                   ${c.status === "active" && isCanteen ? `
                     <button class="btn primary" onclick="confirmPickup(${c.listing_id})">Confirm Pickup</button>
                     <button class="btn danger" onclick="markMissed(${c.listing_id})">Mark Missed</button>
+                    <button class="btn danger" onclick="openFlagUnsafeModal(${c.listing_id}, 'Listing #' + ${c.listing_id})">Flag Unsafe</button>
                   ` : ""}
                 </div>
               </div>
@@ -739,6 +818,61 @@ async function loadStats() {
   }
 }
 
+async function loadEnforcementSummary() {
+  if (!enforcementLine || !currentUser) return;
+  try {
+    const data = await api("/api/enforcement");
+    const counts = data.counts || {};
+    enforcementLine.textContent = `Window Enforcement (${data.simulation_mode ? "Simulated Clock" : "Live Clock"}): ${counts.urgent || 0} closing within ${data.thresholds?.closing_soon_minutes || 30}m · ${counts.upcoming || 0} upcoming · ${counts.flagged_unsafe || 0} flagged unsafe/removed · ${counts.expired || 0} expired`;
+    enforcementLine.classList.remove("hidden");
+  } catch (_err) {
+    enforcementLine.classList.add("hidden");
+  }
+}
+
+window.openFlagUnsafeModal = (listingId, name) => {
+  pendingFlagUnsafeListingId = listingId;
+  const titleEl = document.getElementById("flagUnsafeModalTitle");
+  const inputEl = document.getElementById("flagUnsafeReasonInput");
+  if (titleEl) titleEl.textContent = `Flagging & removing: ${name}`;
+  if (inputEl) inputEl.value = "";
+  const modal = document.getElementById("flagUnsafeModal");
+  if (modal) modal.classList.remove("hidden");
+};
+
+document.querySelectorAll(".flag-preset-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const inputEl = document.getElementById("flagUnsafeReasonInput");
+    if (inputEl) inputEl.value = btn.dataset.reason || "";
+  });
+});
+
+const cancelFlagUnsafeBtn = document.getElementById("cancelFlagUnsafeModal");
+if (cancelFlagUnsafeBtn) {
+  cancelFlagUnsafeBtn.onclick = () => {
+    document.getElementById("flagUnsafeModal").classList.add("hidden");
+  };
+}
+
+const confirmFlagUnsafeBtn = document.getElementById("confirmFlagUnsafeBtn");
+if (confirmFlagUnsafeBtn) {
+  confirmFlagUnsafeBtn.onclick = async () => {
+    const reason = (document.getElementById("flagUnsafeReasonInput")?.value || "").trim();
+    if (!reason) return showToast("Please provide a reason before flagging.", true);
+    try {
+      await api(`/api/listings/${pendingFlagUnsafeListingId}/flag-unsafe`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
+      document.getElementById("flagUnsafeModal").classList.add("hidden");
+      showToast(`Batch #${pendingFlagUnsafeListingId} flagged unsafe and removed.`);
+      await refreshAllViews();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  };
+}
+
 function renderMyListings(rows) {
   if (!rows.length) {
     myListingsList.innerHTML = `<div class="card"><p class="muted">Nothing here yet.</p></div>`;
@@ -773,6 +907,8 @@ function renderMyListings(rows) {
         ${row.checklist_accepted ? `<span class="badge">Safety checklist accepted</span>` : `<span class="badge unapproved">Safety checklist not accepted</span>`}
         ${renderSafetyBadge(row)}
         ${row.claimed_by_name ? `<span class="badge">Claimed by ${escapeHtml(row.claimed_by_name)}</span>` : ""}
+        ${row.unsafe_reason ? `<span class="muted">Flagged reason: ${escapeHtml(row.unsafe_reason)}</span>` : ""}
+        ${(currentUser && (currentUser.role === "admin" || currentUser.id === row.canteen_id) && ["available", "claimed"].includes(row.status) && !row.flagged_unsafe) ? `<button type="button" class="btn danger btn-sm" onclick="openFlagUnsafeModal(${row.id}, this.closest('.row-card').querySelector('strong').textContent)">Flag Unsafe</button>` : ""}
         ${row.status === "collected" ? `<button class="btn secondary btn-sm" onclick="openReceiptModal(${row.id})">View Receipt</button>` : ""}
       </div>
     </div>`;
