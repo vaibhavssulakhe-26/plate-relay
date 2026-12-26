@@ -323,6 +323,22 @@
     </div>
   </div>
 
+  <!-- CLAIM CONFLICT & ALTERNATIVE RESCUES MODAL -->
+  <div id="claimConflictModal" class="modal hidden">
+    <div class="modal-content receipt-modal-content">
+      <div class="card-top">
+        <h3>Claim Conflict — Batch Locked</h3>
+        <span id="claimConflictReasonBadge" class="badge blocked">409 Conflict</span>
+      </div>
+      <div id="claimConflictSummary" class="conflict-summary-box"></div>
+      <h4>Available Alternative Surplus Batches</h4>
+      <div id="claimConflictAlternatives" class="stack"></div>
+      <div class="modal-actions">
+        <button type="button" id="closeClaimConflictModal" class="btn secondary">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- RELEASE REASON MODAL -->
   <div id="releaseModal" class="modal hidden">
     <div class="modal-content">

@@ -43,6 +43,7 @@ def init_db(path):
         "unsafe_reason": "TEXT",
         "flagged_at": "TEXT",
         "flagged_by": "INTEGER",
+        "lock_version": "INTEGER NOT NULL DEFAULT 1",
     }
     for name, ddl in added.items():
         if name not in columns:

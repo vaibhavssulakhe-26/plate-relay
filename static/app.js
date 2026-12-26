@@ -99,6 +99,7 @@ const enforcementLine = document.getElementById("enforcementLine");
 let activeReceiptListingId = null;
 let activeReceiptData = null;
 let pendingFlagUnsafeListingId = null;
+let pendingClaimExpectedVersion = null;
 
 function showToast(msg, isError = false) {
   toastEl.textContent = msg;
@@ -119,6 +120,7 @@ async function api(path, options = {}) {
     const err = new Error(data.error || `Request failed (${res.status})`);
     err.status = res.status;
     err.fields = data.fields;
+    err.data = data;
     throw err;
   }
   return data;
@@ -210,6 +212,7 @@ function renderListingBadges(l) {
   if (l.is_sample) {
     badges.push(`<span class="badge sample-tag">SAMPLE / MOCK DATA</span>`);
   }
+  badges.push(`<span class="badge lock-ver" title="Optimistic lock version">Lock v${l.lock_version || 1}</span>`);
   if (l.flagged_unsafe) {
     badges.push(`<span class="badge unsafe-flagged" title="${escapeHtml(l.unsafe_reason || "")}">Removed: Unsafe / Spoiled</span>`);
   }
@@ -437,7 +440,8 @@ function renderListings() {
           </div>
 
           <div class="card-actions">
-            ${isAgency ? `<button class="btn primary" data-claim-btn="${l.id}" ${claimLocked ? "disabled" : ""} onclick="openClaimModal(${l.id}, this.closest('.card').querySelector('.card-title').textContent)">${claimLocked ? "Claim Locked (Expired)" : "Claim Food"}</button>` : ""}
+            ${isAgency ? `<button class="btn primary" data-claim-btn="${l.id}" ${claimLocked ? "disabled" : ""} onclick="openClaimModal(${l.id}, this.closest('.card').querySelector('.card-title').textContent, ${l.lock_version || 1})">${claimLocked ? "Claim Locked (Expired)" : "Claim Food"}</button>` : ""}
+            ${(!claimLocked && (simClock.simulationMode || currentUser?.role === "admin")) ? `<button class="btn secondary btn-sm" onclick="simulateCompetingRace(${l.id})">Simulate 2-Agency Race</button>` : ""}
             ${isOwner ? `<button class="btn secondary" onclick="cancelListing(${l.id})">Cancel Listing</button>` : ""}
             ${canFlag ? `<button class="btn danger" onclick="openFlagUnsafeModal(${l.id}, this.closest('.card').querySelector('.card-title').textContent)">Flag Unsafe / Spoiled</button>` : ""}
           </div>
@@ -472,9 +476,86 @@ function startCountdownTick() {
   }, 1000);
 }
 
-// Claim modal
-window.openClaimModal = (id, name) => {
+// Claim modal + conflict recovery modal
+function showClaimConflictModal(message, conflict, alternatives) {
+  const modal = document.getElementById("claimConflictModal");
+  const badgeEl = document.getElementById("claimConflictReasonBadge");
+  const summaryEl = document.getElementById("claimConflictSummary");
+  const altsEl = document.getElementById("claimConflictAlternatives");
+  if (!modal || !summaryEl || !altsEl) return;
+
+  if (badgeEl) {
+    badgeEl.textContent = conflict?.reason ? conflict.reason.replace(/_/g, " ") : "409 Conflict";
+  }
+  const claimedByText = conflict?.claimed_by_agency
+    ? ` · Active holder: <strong>${escapeHtml(conflict.claimed_by_agency)}</strong>`
+    : "";
+  const versionText = conflict?.lock_version != null
+    ? ` · Lock version: v${escapeHtml(conflict.lock_version)}`
+    : "";
+  summaryEl.innerHTML = `
+    <div><strong>${escapeHtml(message)}</strong></div>
+    <div class="muted" style="margin-top:4px;color:#7f1d1d;">
+      Batch #${escapeHtml(conflict?.listing_id ?? "")} · Current status: ${escapeHtml(conflict?.audit_status || conflict?.current_status || "unknown")}${versionText}${claimedByText}
+    </div>
+  `;
+
+  const alts = Array.isArray(alternatives) ? alternatives : [];
+  const isAgency = currentUser?.role === "agency";
+  altsEl.innerHTML = alts.length
+    ? alts
+        .map((alt) => `
+          <div class="alternative-card">
+            <div>
+              <strong>#${alt.id} ${escapeHtml(alt.food_name)}</strong>
+              ${alt.same_zone ? `<span class="badge">Same Zone</span>` : alt.same_region ? `<span class="badge">Same Region</span>` : ""}
+              <span class="badge lock-ver">v${alt.lock_version || 1}</span>
+              <div class="muted">${escapeHtml(alt.canteen_name)} · ${escapeHtml(alt.quantity)} · ${escapeHtml(alt.location)} · deadline ${new Date(alt.pickup_deadline).toLocaleString()}</div>
+            </div>
+            <div class="card-actions">
+              ${isAgency ? `<button type="button" class="btn primary btn-sm" onclick="claimAlternativeFromConflict(${alt.id}, this.closest('.alternative-card').querySelector('strong').textContent, ${alt.lock_version || 1})">Claim Alternative</button>` : ""}
+            </div>
+          </div>
+        `)
+        .join("")
+    : `<p class="muted">No alternative surplus batches are currently available.</p>`;
+
+  modal.classList.remove("hidden");
+}
+
+const closeConflictBtn = document.getElementById("closeClaimConflictModal");
+if (closeConflictBtn) {
+  closeConflictBtn.onclick = () => {
+    document.getElementById("claimConflictModal").classList.add("hidden");
+  };
+}
+
+window.claimAlternativeFromConflict = (id, label, lockVersion) => {
+  const modal = document.getElementById("claimConflictModal");
+  if (modal) modal.classList.add("hidden");
+  window.openClaimModal(id, label, lockVersion);
+};
+
+window.simulateCompetingRace = async (listingId) => {
+  try {
+    const res = await api(`/api/listings/${listingId}/simulate-race`, { method: "POST" });
+    showToast(
+      `Atomic Race: ${res.winner.agency_name} WON (v${res.winner.lock_version}); ${res.loser.agency_name} blocked (409).`
+    );
+    showClaimConflictModal(
+      `${res.loser.agency_name} lost concurrent race to ${res.winner.agency_name}: ${res.loser.error}`,
+      res.loser.conflict,
+      res.loser.alternatives
+    );
+    await refreshAllViews();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+};
+
+window.openClaimModal = (id, name, lockVersion = null) => {
   pendingClaimListingId = id;
+  pendingClaimExpectedVersion = lockVersion;
   document.getElementById("claimModalTitle").textContent = `Claiming: ${name}`;
   document.querySelectorAll(".claim-check").forEach((cb) => (cb.checked = false));
   document.getElementById("confirmClaimBtn").disabled = true;
@@ -494,12 +575,24 @@ document.getElementById("cancelClaimModal").onclick = () => {
 
 document.getElementById("confirmClaimBtn").onclick = async () => {
   try {
-    const res = await api(`/api/listings/${pendingClaimListingId}/claim`, { method: "POST" });
+    const body = pendingClaimExpectedVersion != null
+      ? JSON.stringify({ expected_version: pendingClaimExpectedVersion })
+      : undefined;
+    const res = await api(`/api/listings/${pendingClaimListingId}/claim`, {
+      method: "POST",
+      ...(body ? { body } : {}),
+    });
     document.getElementById("claimModal").classList.add("hidden");
     showToast(`Claimed! Pickup code: ${res.pickup_code}`);
     await refreshAllViews();
   } catch (err) {
-    showToast(err.message, true);
+    document.getElementById("claimModal").classList.add("hidden");
+    if (err.status === 409 && err.data?.conflict) {
+      showClaimConflictModal(err.message, err.data.conflict, err.data.alternatives);
+      await refreshAllViews();
+    } else {
+      showToast(err.message, true);
+    }
   }
 };
 

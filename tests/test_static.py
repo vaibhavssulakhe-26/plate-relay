@@ -21,7 +21,7 @@ def test_index_serves_frontend(tmp_path):
                    "History & Claims", "No-Show Recovery", "Audit Trail & Receipts", "Admin Panel",
                    "Simulation Mode", "Jump to Expiry", "Reset Clock", "Load Demo Scenarios",
                    "Sample / Mock Data", "Export Demo Evidence", "Handover Receipt",
-                   "Flag &amp; Remove Spoiled / Unsafe Batch"):
+                   "Flag &amp; Remove Spoiled / Unsafe Batch", "Claim Conflict — Batch Locked"):
         assert marker in text
     assert "/static/app.js" in text
     assert "/static/styles.css" in text
@@ -43,6 +43,8 @@ def test_static_assets_are_served(client):
     assert "/recover" in js
     assert "/flag-unsafe" in js
     assert "/api/enforcement" in js
+    assert "expected_version" in js
+    assert "/simulate-race" in js
 
 
 def test_safety_checklist_api(client):

@@ -416,3 +416,24 @@ form input, form select { padding: 8px 10px; border: 1px solid var(--border); bo
   font-size: 0.8rem;
 }
 .quick-reason-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.badge.lock-ver { background: #e0e7ff; color: #3730a3; }
+.conflict-summary-box {
+  background: #fef2f2;
+  color: #7f1d1d;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+}
+.alternative-card {
+  background: #fafcfb;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}

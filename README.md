@@ -120,5 +120,13 @@ admins can **Flag Unsafe / Spoiled** batches (`POST /api/listings/<id>/flag-unsa
 immediately remove compromised listings, cancel active claims, and append `REMOVED`
 transitions to the audit trail without making food-safety certification claims.
 
+## Atomic claim locking for competing rescues
+Every listing tracks an optimistic `lock_version` incremented on every state transition and
+enforced alongside SQLite's conditional `UPDATE` + partial unique active-claim index.
+Concurrent or stale claims allow only one winner; losing agencies receive `409` with
+structured `conflict` state and nearest-zone `alternatives`, and both `claimed` and
+`claim_conflict` transitions are appended to the audit trail. Judges can also trigger a
+live concurrent race via `POST /api/listings/<id>/simulate-race` (**Simulate 2-Agency Race**).
+
 ## AI assistance
 AI coding tools helped write code, tests and docs.

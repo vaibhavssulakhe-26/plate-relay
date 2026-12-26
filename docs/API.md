@@ -179,15 +179,25 @@ from `available`. All actions below return `409` if the listing is in the wrong
 state, `404` if it does not exist.
 
 ## POST /api/listings/{id}/claim
-Approved, unblocked agency only. Body: none.
+Approved, unblocked agency only. Optional body: `{"expected_version": 1}` (optimistic lock
+check against `listing.lock_version`).
 `201`:
 ```json
-{"claim_id": 7, "pickup_code": "4821", "listing": {"id": 1, "status": "claimed", "...": "..."}}
+{"claim_id": 7, "pickup_code": "4821", "lock_version": 2, "listing": {"id": 1, "status": "claimed", "lock_version": 2, "...": "..."}}
 ```
 The `pickup_code` is returned only here and in the claiming agency's own
-`/api/history` `claims`. `409` if not available, past deadline, already claimed
-(including when two agencies race: exactly one gets 201), or this agency
-previously missed the listing, or the listing's canteen is blocked.
+`/api/history` `claims` (and completed handover receipts). Every state change increments
+`lock_version`. On `409` conflict (already claimed, stale `expected_version`, expired,
+flagged unsafe, or previously missed), the response includes structured `"conflict"` state
+(without `pickup_code`) and `"alternatives"` (available claimable batches ranked by
+same zone -> same region -> earliest deadline), and logs `"claim_conflict"` to Feature 9's
+audit trail.
+
+## POST /api/listings/{id}/simulate-race
+Authenticated demo users. Fires two concurrent agency claim attempts against an `available`
+listing synchronized with a thread barrier to verify atomic lock enforcement: returns
+`200` with `winner`, `loser` (`409` + `conflict` + `alternatives`), and `audit_logged: true`
+(never exposes `pickup_code`).
 
 ## POST /api/listings/{id}/pickup
 Owning canteen only. Body: `{"code": "4821"}` -> `200 {"id": 1, "status": "collected"}`.

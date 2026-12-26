@@ -25,14 +25,14 @@ def expire_listings(conn, now=None):
             expires_iso = r["expires_at"] or r["pickup_deadline"]
             next_rec_status = "pending_recovery" if expires_iso > now_iso else "expired_final"
             cur = conn.execute(
-                "UPDATE listings SET status = 'expired', recovery_status = ? "
-                "WHERE id = ? AND status = ? "
+                "UPDATE listings SET status = 'expired', lock_version = lock_version + 1, "
+                "recovery_status = ? WHERE id = ? AND status = ? "
                 "AND (pickup_deadline <= ? OR (expires_at IS NOT NULL AND expires_at <= ?))",
                 (next_rec_status, r["id"], r["status"], now_iso, now_iso),
             )
         else:
             cur = conn.execute(
-                "UPDATE listings SET status = 'expired' "
+                "UPDATE listings SET status = 'expired', lock_version = lock_version + 1 "
                 "WHERE id = ? AND status = ? "
                 "AND (pickup_deadline <= ? OR (expires_at IS NOT NULL AND expires_at <= ?))",
                 (r["id"], r["status"], now_iso, now_iso),

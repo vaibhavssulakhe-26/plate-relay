@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS listings (
     unsafe_reason   TEXT,
     flagged_at      TEXT,
     flagged_by      INTEGER REFERENCES users(id),
+    lock_version    INTEGER NOT NULL DEFAULT 1,
     checklist_accepted INTEGER NOT NULL DEFAULT 0,  -- canteen confirmed safe storage + allergens listed
     status          TEXT NOT NULL DEFAULT 'available'
         CHECK (status IN ('available','claimed','collected','expired','cancelled')),

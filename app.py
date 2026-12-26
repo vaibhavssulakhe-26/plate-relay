@@ -6,6 +6,7 @@ import math
 import os
 import secrets
 import sqlite3
+import threading
 from datetime import datetime, timezone
 
 from flask import Flask, g, jsonify, request, send_from_directory
@@ -20,8 +21,8 @@ import seed as seed_mod
 
 
 class ApiError(Exception):
-    def __init__(self, status, message, fields=None):
-        self.status, self.message, self.fields = status, message, fields
+    def __init__(self, status, message, fields=None, extra=None):
+        self.status, self.message, self.fields, self.extra = status, message, fields, extra
 
 
 def parse_time(value):
@@ -105,6 +106,8 @@ def create_app(db_path=None, samples=None):
         body = {"error": e.message}
         if e.fields:
             body["fields"] = e.fields
+        if e.extra:
+            body.update(e.extra)
         return jsonify(body), e.status
 
     @app.errorhandler(404)
@@ -140,7 +143,7 @@ def create_app(db_path=None, samples=None):
                 "approved": bool(u["approved"]), "blocked": bool(u["blocked"]),
                 "zone": u["zone"], "region": zones.region_of(u["zone"])}
 
-    def listing_json(r):
+    def listing_json(r, now_dt=None):
         return {
             "id": r["id"], "canteen_id": r["canteen_id"], "canteen_name": r["canteen_name"],
             "food_name": r["food_name"], "quantity": r["quantity"], "diet": r["diet"],
@@ -160,7 +163,8 @@ def create_app(db_path=None, samples=None):
             "flagged_unsafe": bool(r["flagged_unsafe"]) if "flagged_unsafe" in r.keys() else False,
             "unsafe_reason": r["unsafe_reason"] if "unsafe_reason" in r.keys() else None,
             "flagged_at": r["flagged_at"] if "flagged_at" in r.keys() else None,
-            **rules.window_fields(r, db.utcnow()),
+            "lock_version": int(r["lock_version"] or 1) if "lock_version" in r.keys() else 1,
+            **rules.window_fields(r, now_dt or db.utcnow()),
             **safety_fields(r),
         }
 
@@ -481,12 +485,14 @@ def create_app(db_path=None, samples=None):
 
     def close_claim(c, listing, claim, claim_status, reason=None):
         """Claim ends; listing reopens if before deadline/hard expiry and not flagged, else expires."""
-        now_iso = db.iso(db.utcnow())
+        now_iso = db.iso(db.utcnow(c))
         expires_ok = listing["expires_at"] is None or listing["expires_at"] > now_iso
         not_flagged = not bool(listing["flagged_unsafe"])
         new = "available" if (listing["pickup_deadline"] > now_iso and expires_ok and not_flagged) else "expired"
-        cur = c.execute("UPDATE listings SET status = ? WHERE id = ? AND status = 'claimed'",
-                        (new, listing["id"]))
+        cur = c.execute(
+            "UPDATE listings SET status = ?, lock_version = lock_version + 1 WHERE id = ? AND status = 'claimed'",
+            (new, listing["id"]),
+        )
         if cur.rowcount != 1:
             c.rollback()
             raise ApiError(409, "Listing is no longer claimed")
@@ -494,60 +500,226 @@ def create_app(db_path=None, samples=None):
                   (claim_status, reason, claim["id"]))
         return new
 
-    @app.post("/api/listings/<int:lid>/claim")
-    def claim_listing(lid):
-        user = current_user()
-        if user["role"] != "agency" or not user["approved"]:
-            raise ApiError(403, "Only approved agencies can claim")
-        c = conn()
+    def find_alternative_listings(c, lid, agency_id, reference_zone, now_dt, limit=5):
+        """Return available, unblocked, unflagged batches not missed by this agency, nearest zone first."""
+        now_iso = db.iso(now_dt)
+        ref_region = zones.region_of(reference_zone)
+        rows = c.execute(
+            LISTING_SELECT + "WHERE l.id != ? AND l.status = 'available' "
+            "AND COALESCE(l.flagged_unsafe, 0) = 0 AND u.blocked = 0 "
+            "AND l.pickup_deadline > ? AND (l.expires_at IS NULL OR l.expires_at > ?) "
+            "AND NOT EXISTS (SELECT 1 FROM claims mc WHERE mc.listing_id = l.id "
+            "AND mc.agency_id = ? AND mc.status = 'missed') "
+            "ORDER BY l.pickup_deadline ASC, l.id ASC",
+            (lid, now_iso, now_iso, agency_id),
+        ).fetchall()
+        items = []
+        for r in rows:
+            item = listing_json(r, now_dt=now_dt)
+            same_zone = bool(reference_zone and item["zone"] == reference_zone)
+            same_region = bool(ref_region and item["region"] == ref_region)
+            item["same_zone"] = same_zone
+            item["same_region"] = same_region
+            items.append(item)
+        items.sort(key=lambda x: (not x["same_zone"], not x["same_region"], x["pickup_deadline"], x["id"]))
+        return items[:limit]
+
+    def build_claim_conflict(c, existing, user, *, reason, expected_version=None):
+        """Build structured conflict state for a rejected atomic claim (never exposes pickup_code)."""
+        lock_ver = int(existing["lock_version"] or 1) if "lock_version" in existing.keys() else 1
+        conflict = {
+            "reason": reason,
+            "listing_id": existing["id"],
+            "food_name": existing["food_name"],
+            "current_status": existing["status"],
+            "audit_status": audit.status_label(existing["status"]),
+            "lock_version": lock_ver,
+            "expected_version": expected_version,
+        }
+        if existing["status"] == "claimed":
+            act_cl = c.execute(
+                "SELECT cl.id, cl.agency_id, cl.created_at, ag.name AS agency_name "
+                "FROM claims cl JOIN users ag ON ag.id = cl.agency_id "
+                "WHERE cl.listing_id = ? AND cl.status = 'active' LIMIT 1",
+                (existing["id"],),
+            ).fetchone()
+            if act_cl is not None:
+                conflict["claimed_by_agency_id"] = act_cl["agency_id"]
+                conflict["claimed_by_agency"] = act_cl["agency_name"]
+                conflict["claimed_at"] = act_cl["created_at"]
+        return conflict
+
+    def execute_atomic_claim(c, lid, user, *, expected_version=None):
+        """Acquire atomic claim lock on a listing, or raise ApiError(409) with conflict + alternatives."""
         code = f"{secrets.randbelow(10000):04d}"
-        now = db.iso(db.utcnow())
-        cur = c.execute(
-            "UPDATE listings SET status = 'claimed' WHERE id = ? AND status = 'available' "
-            "AND COALESCE(flagged_unsafe, 0) = 0 "
-            "AND pickup_deadline > ? AND (expires_at IS NULL OR expires_at > ?) "
-            "AND canteen_id IN (SELECT id FROM users WHERE blocked = 0)",
-            (lid, now, now),
-        )
+        now_dt = db.utcnow(c)
+        now = db.iso(now_dt)
+        if expected_version is not None:
+            cur = c.execute(
+                "UPDATE listings SET status = 'claimed', lock_version = lock_version + 1 "
+                "WHERE id = ? AND status = 'available' AND lock_version = ? "
+                "AND COALESCE(flagged_unsafe, 0) = 0 "
+                "AND pickup_deadline > ? AND (expires_at IS NULL OR expires_at > ?) "
+                "AND canteen_id IN (SELECT id FROM users WHERE blocked = 0)",
+                (lid, expected_version, now, now),
+            )
+        else:
+            cur = c.execute(
+                "UPDATE listings SET status = 'claimed', lock_version = lock_version + 1 "
+                "WHERE id = ? AND status = 'available' "
+                "AND COALESCE(flagged_unsafe, 0) = 0 "
+                "AND pickup_deadline > ? AND (expires_at IS NULL OR expires_at > ?) "
+                "AND canteen_id IN (SELECT id FROM users WHERE blocked = 0)",
+                (lid, now, now),
+            )
+
         if cur.rowcount != 1:
             c.rollback()
-            existing = get_listing(lid)  # 404 if it does not exist
+            existing = c.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+            if existing is None:
+                raise ApiError(404, "Listing not found")
+
+            ref_zone = existing["zone"] or user["zone"]
+            alternatives = find_alternative_listings(c, lid, user["id"], ref_zone, now_dt)
+            lock_ver = int(existing["lock_version"] or 1) if "lock_version" in existing.keys() else 1
+
             if existing["flagged_unsafe"]:
-                raise ApiError(409, "Listing was flagged unsafe/spoiled and removed")
+                conflict = build_claim_conflict(
+                    c, existing, user, reason="flagged_unsafe", expected_version=expected_version
+                )
+                raise ApiError(
+                    409,
+                    "Listing was flagged unsafe/spoiled and removed",
+                    extra={"conflict": conflict, "alternatives": alternatives},
+                )
             if existing["status"] == "claimed":
+                conflict = build_claim_conflict(
+                    c, existing, user, reason="already_claimed", expected_version=expected_version
+                )
+                is_self = conflict.get("claimed_by_agency_id") == user["id"]
+                if is_self:
+                    conflict["reason"] = "already_claimed_by_you"
+                msg = (
+                    "Your agency already holds the active claim on this listing"
+                    if is_self
+                    else "Listing is already claimed by another agency"
+                )
                 db.log_event(
                     c,
                     "claim_conflict",
                     listing_id=lid,
                     actor_id=user["id"],
+                    created_at=now_dt,
                     previous_status="CLAIMED",
                     new_status="CLAIMED",
                     actor_role=user["role"],
                     actor_name=user["name"],
-                    reason="Competing claim blocked — batch already locked by another agency",
+                    reason=f"Atomic lock conflict ({conflict['reason']}) at lock v{lock_ver}",
                 )
                 c.commit()
+                raise ApiError(409, msg, extra={"conflict": conflict, "alternatives": alternatives})
             if existing["status"] == "expired" or existing["pickup_deadline"] <= now or (
                 existing["expires_at"] and existing["expires_at"] <= now
             ):
-                raise ApiError(409, "Listing has expired and claiming is locked")
-            raise ApiError(409, "Listing is not available to claim")
-        missed = c.execute("SELECT 1 FROM claims WHERE listing_id = ? AND agency_id = ? AND status = 'missed'",
-                           (lid, user["id"])).fetchone()
+                conflict = build_claim_conflict(
+                    c, existing, user, reason="expired", expected_version=expected_version
+                )
+                raise ApiError(
+                    409,
+                    "Listing has expired and claiming is locked",
+                    extra={"conflict": conflict, "alternatives": alternatives},
+                )
+            if existing["status"] == "available" and expected_version is not None and lock_ver != expected_version:
+                conflict = build_claim_conflict(
+                    c, existing, user, reason="version_mismatch", expected_version=expected_version
+                )
+                db.log_event(
+                    c,
+                    "claim_conflict",
+                    listing_id=lid,
+                    actor_id=user["id"],
+                    created_at=now_dt,
+                    previous_status="OPEN",
+                    new_status="OPEN",
+                    actor_role=user["role"],
+                    actor_name=user["name"],
+                    reason=f"Stale lock_version {expected_version} != current v{lock_ver}",
+                )
+                c.commit()
+                raise ApiError(
+                    409,
+                    "Listing changed since you loaded it (stale lock_version); refresh and retry",
+                    extra={"conflict": conflict, "alternatives": alternatives},
+                )
+
+            conflict = build_claim_conflict(
+                c, existing, user, reason=existing["status"], expected_version=expected_version
+            )
+            raise ApiError(
+                409,
+                "Listing is not available to claim",
+                extra={"conflict": conflict, "alternatives": alternatives},
+            )
+
+        missed = c.execute(
+            "SELECT 1 FROM claims WHERE listing_id = ? AND agency_id = ? AND status = 'missed'",
+            (lid, user["id"]),
+        ).fetchone()
         if missed:
             c.rollback()
-            raise ApiError(409, "Your agency missed this pickup and cannot reclaim it")
+            existing = c.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+            ref_zone = existing["zone"] or user["zone"]
+            alternatives = find_alternative_listings(c, lid, user["id"], ref_zone, now_dt)
+            conflict = build_claim_conflict(
+                c, existing, user, reason="missed_pickup_barred", expected_version=expected_version
+            )
+            raise ApiError(
+                409,
+                "Your agency missed this pickup and cannot reclaim it",
+                extra={"conflict": conflict, "alternatives": alternatives},
+            )
         try:
-            cl = c.execute("INSERT INTO claims (listing_id, agency_id, status, pickup_code, created_at) "
-                           "VALUES (?,?, 'active', ?, ?)", (lid, user["id"], code, now))
+            cl = c.execute(
+                "INSERT INTO claims (listing_id, agency_id, status, pickup_code, created_at) "
+                "VALUES (?,?, 'active', ?, ?)",
+                (lid, user["id"], code, now),
+            )
         except sqlite3.IntegrityError:
             c.rollback()
-            raise ApiError(409, "Listing already has an active claim")
+            existing = c.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+            ref_zone = existing["zone"] or user["zone"]
+            alternatives = find_alternative_listings(c, lid, user["id"], ref_zone, now_dt)
+            conflict = build_claim_conflict(
+                c, existing, user, reason="already_claimed", expected_version=expected_version
+            )
+            db.log_event(
+                c,
+                "claim_conflict",
+                listing_id=lid,
+                actor_id=user["id"],
+                created_at=now_dt,
+                previous_status="CLAIMED",
+                new_status="CLAIMED",
+                actor_role=user["role"],
+                actor_name=user["name"],
+                reason="Concurrent active-claim constraint triggered",
+            )
+            c.commit()
+            raise ApiError(
+                409,
+                "Listing already has an active claim",
+                extra={"conflict": conflict, "alternatives": alternatives},
+            )
+
+        row = c.execute(LISTING_SELECT + "WHERE l.id = ?", (lid,)).fetchone()
+        new_version = int(row["lock_version"] or 1)
         db.log_event(
             c,
             "claimed",
             listing_id=lid,
             actor_id=user["id"],
+            detail=f"lock v{new_version}",
+            created_at=now_dt,
             previous_status="OPEN",
             new_status="CLAIMED",
             actor_role=user["role"],
@@ -555,8 +727,101 @@ def create_app(db_path=None, samples=None):
             reason="Claimed by approved receiver agency",
         )
         c.commit()
-        row = c.execute(LISTING_SELECT + "WHERE l.id = ?", (lid,)).fetchone()
-        return jsonify(claim_id=cl.lastrowid, pickup_code=code, listing=listing_json(row)), 201
+        return cl.lastrowid, code, listing_json(row, now_dt=now_dt)
+
+    @app.post("/api/listings/<int:lid>/claim")
+    def claim_listing(lid):
+        user = current_user()
+        if user["role"] != "agency" or not user["approved"]:
+            raise ApiError(403, "Only approved agencies can claim")
+        data = body_dict()
+        expected_version = data.get("expected_version")
+        if expected_version is not None:
+            if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+                raise ApiError(400, "Validation failed", {"expected_version": "must be a positive integer"})
+        claim_id, code, listing = execute_atomic_claim(
+            conn(), lid, user, expected_version=expected_version
+        )
+        return jsonify(
+            claim_id=claim_id,
+            pickup_code=code,
+            lock_version=listing["lock_version"],
+            listing=listing,
+        ), 201
+
+    @app.post("/api/listings/<int:lid>/simulate-race")
+    def simulate_competing_claim_race(lid):
+        caller = current_user()
+        if caller["role"] not in ("admin", "canteen", "agency"):
+            raise ApiError(403, "Unauthorized role")
+        c = conn()
+        listing = get_listing(lid)
+        if listing["flagged_unsafe"]:
+            raise ApiError(409, "Listing was flagged unsafe/spoiled and removed")
+        if listing["status"] != "available":
+            raise ApiError(409, "Listing must be available to simulate a competing claim race")
+
+        agencies = c.execute(
+            "SELECT * FROM users WHERE role = 'agency' AND approved = 1 AND blocked = 0 "
+            "AND id NOT IN (SELECT agency_id FROM claims WHERE listing_id = ? AND status = 'missed') "
+            "ORDER BY id ASC",
+            (lid,),
+        ).fetchall()
+        if len(agencies) < 2:
+            raise ApiError(409, "At least two eligible approved agencies are required to simulate a race")
+
+        ag_a, ag_b = agencies[0], agencies[1]
+        initial_version = int(listing["lock_version"] or 1)
+        barrier = threading.Barrier(2)
+        outcomes = []
+        outcomes_lock = threading.Lock()
+
+        def worker(ag_row):
+            wc = db.connect(path)
+            try:
+                barrier.wait(timeout=5)
+                claim_id, _code, updated_listing = execute_atomic_claim(
+                    wc, lid, ag_row, expected_version=initial_version
+                )
+                entry = {
+                    "agency_id": ag_row["id"],
+                    "agency_name": ag_row["name"],
+                    "status_code": 201,
+                    "claim_id": claim_id,
+                    "lock_version": updated_listing["lock_version"],
+                    "listing_status": updated_listing["status"],
+                }
+            except ApiError as exc:
+                entry = {
+                    "agency_id": ag_row["id"],
+                    "agency_name": ag_row["name"],
+                    "status_code": exc.status,
+                    "error": exc.message,
+                    **(exc.extra or {}),
+                }
+            finally:
+                wc.close()
+            with outcomes_lock:
+                outcomes.append(entry)
+
+        threads = [threading.Thread(target=worker, args=(ag,)) for ag in (ag_a, ag_b)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=10)
+
+        winner = next((o for o in outcomes if o["status_code"] == 201), None)
+        loser = next((o for o in outcomes if o["status_code"] != 201), None)
+        if winner is None or loser is None:
+            raise ApiError(409, "Competing race did not produce expected winner/conflict outcome")
+
+        return jsonify(
+            listing_id=lid,
+            initial_lock_version=initial_version,
+            winner=winner,
+            loser=loser,
+            audit_logged=True,
+        )
 
     @app.post("/api/listings/<int:lid>/pickup")
     def pickup(lid):
@@ -576,7 +841,11 @@ def create_app(db_path=None, samples=None):
         if not hmac.compare_digest(code, claim["pickup_code"]):
             raise ApiError(403, "Wrong pickup code")
         c = conn()
-        cur = c.execute("UPDATE listings SET status = 'collected' WHERE id = ? AND status = 'claimed'", (lid,))
+        cur = c.execute(
+            "UPDATE listings SET status = 'collected', lock_version = lock_version + 1 "
+            "WHERE id = ? AND status = 'claimed'",
+            (lid,),
+        )
         if cur.rowcount != 1:
             c.rollback()
             raise ApiError(409, "Listing is no longer claimed")
@@ -721,7 +990,8 @@ def create_app(db_path=None, samples=None):
         now_iso = db.iso(now_dt)
         prev_status = listing["status"]
         cur = c.execute(
-            "UPDATE listings SET status = 'cancelled', flagged_unsafe = 1, unsafe_reason = ?, "
+            "UPDATE listings SET status = 'cancelled', lock_version = lock_version + 1, "
+            "flagged_unsafe = 1, unsafe_reason = ?, "
             "flagged_at = ?, flagged_by = ?, recovery_status = 'removed_unsafe' "
             "WHERE id = ? AND status = ? AND COALESCE(flagged_unsafe, 0) = 0",
             (clean_reason, now_iso, user["id"], lid, prev_status),
@@ -847,7 +1117,11 @@ def create_app(db_path=None, samples=None):
         raw_reason = body_dict().get("reason")
         reason_text = raw_reason.strip() if isinstance(raw_reason, str) and raw_reason.strip() else "Cancelled by donor canteen"
         c = conn()
-        cur = c.execute("UPDATE listings SET status = 'cancelled' WHERE id = ? AND status = 'available'", (lid,))
+        cur = c.execute(
+            "UPDATE listings SET status = 'cancelled', lock_version = lock_version + 1 "
+            "WHERE id = ? AND status = 'available'",
+            (lid,),
+        )
         if cur.rowcount != 1:
             c.rollback()
             raise ApiError(409, "Only unclaimed available listings can be cancelled")

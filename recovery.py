@@ -183,7 +183,8 @@ def recover_listing(conn, listing, user, *, action, reason=None, new_deadline_dt
             new_pickup_start = now_iso
 
         cur = conn.execute(
-            "UPDATE listings SET status = 'available', pickup_deadline = ?, pickup_start = ?, "
+            "UPDATE listings SET status = 'available', lock_version = lock_version + 1, "
+            "pickup_deadline = ?, pickup_start = ?, "
             "relist_count = ?, recovery_status = 'relisted', last_recovery_reason = ? "
             "WHERE id = ? AND status = 'expired'",
             (
@@ -229,7 +230,8 @@ def recover_listing(conn, listing, user, *, action, reason=None, new_deadline_dt
         info["block_reason"] or "Marked expired after missed pickup without collection"
     )
     cur = conn.execute(
-        "UPDATE listings SET status = 'expired', recovery_status = 'expired_final', "
+        "UPDATE listings SET status = 'expired', lock_version = lock_version + 1, "
+        "recovery_status = 'expired_final', "
         "last_recovery_reason = ? WHERE id = ? AND status = 'expired'",
         (effective_reason, listing["id"]),
     )
