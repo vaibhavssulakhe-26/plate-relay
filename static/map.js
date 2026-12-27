@@ -695,7 +695,23 @@
     }
   }
 
+  // Fly to one listing's (mock) zone, e.g. from "Inspect" on the food list.
+  function focusZone(zone) {
+    const ll = ZONE_LL[zone];
+    if (!ll || !state.map || state.useFallbackCanvas) return false;
+    const go = () => {
+      skipIntro();
+      stopGlobeSpin();
+      state.viewMode = "street";
+      document.querySelectorAll("[data-map-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mapMode === "street"));
+      state.map.flyTo({ center: [ll.lng, ll.lat], zoom: 14.3, pitch: 28, bearing: -4, padding: desktopPadding(), duration: 1000, essential: true });
+    };
+    if (state.map.loaded()) go(); else state.map.once("load", go);
+    return true;
+  }
+
   window.PlateRelayMap = {
+    focusZone,
     init,
     updateData,
     replayIntro: () => startIntro(true),

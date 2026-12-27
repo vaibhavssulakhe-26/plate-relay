@@ -6,6 +6,7 @@ import hmac
 import logging
 import math
 import os
+import re
 import secrets
 import sqlite3
 import threading
@@ -123,6 +124,24 @@ def parse_photo_location(value):
     if acc is not None and (not _finite_number(acc) or acc <= 0 or acc > 100000):
         raise ValueError("accuracy_m must be a positive number of metres (at most 100000)")
     return round(lat, 3), round(lng, 3), (round(float(acc), 1) if acc is not None else None)
+
+
+INDIVIDUAL_MAX_PLATES = 10
+_PLATES_RE = re.compile(r"(\d+)\s*(plates?|meals?|portions?|servings?)\b", re.IGNORECASE)
+
+
+def plates_in_quantity(quantity):
+    """Number of plates stated in a listing's quantity text, or None if it is not stated in plates."""
+    m = _PLATES_RE.search(str(quantity or ""))
+    return int(m.group(1)) if m else None
+
+
+def individual_claim_eligible(r):
+    """Donor opted in AND the batch is stated as 10 plates or fewer."""
+    if "allow_individual_claims" not in r.keys() or not r["allow_individual_claims"]:
+        return False
+    plates = plates_in_quantity(r["quantity"])
+    return plates is not None and plates <= INDIVIDUAL_MAX_PLATES
 
 
 def photo_capture_json(r):
@@ -271,6 +290,8 @@ def create_app(db_path=None, samples=None):
             "expires_at": r["expires_at"] or r["pickup_deadline"],
             "photo_url": "/api/listings/%d/photo" % r["id"] if r["has_photo"] else None,
             "photo_capture": photo_capture_json(r),
+            "allow_individual_claims": bool(r["allow_individual_claims"]) if "allow_individual_claims" in r.keys() else False,
+            "individual_claim_eligible": individual_claim_eligible(r),
             "is_sample": bool(r["is_sample"]),
             "relist_count": int(r["relist_count"] or 0),
             "recovery_status": r["recovery_status"],
@@ -362,6 +383,11 @@ def create_app(db_path=None, samples=None):
 
     @app.get("/app")
     def dashboard():
+        return _serve_shell()
+
+    @app.get("/map")
+    def map_page():
+        # The dashboard opens on the food list (/app); the map has its own route.
         return _serve_shell()
 
     @app.get("/batches")
@@ -726,6 +752,9 @@ def create_app(db_path=None, samples=None):
         if data.get("checklist_accepted") is not True:
             errors["checklist_accepted"] = ("must be true: confirm the food was stored safely "
                                             "and allergens are listed")
+        allow_individuals = data.get("allow_individual_claims", False)
+        if not isinstance(allow_individuals, bool):
+            errors["allow_individual_claims"] = "must be true or false"
         category = data.get("category", "cooked")
         if category not in ("cooked", "uncooked"):
             errors["category"] = "must be 'cooked' or 'uncooked'"
@@ -779,7 +808,8 @@ def create_app(db_path=None, samples=None):
             "INSERT INTO listings (canteen_id, food_name, quantity, diet, allergens, prepared_at,"
             " pickup_deadline, location, checklist_accepted, status, created_at, category, pickup_start,"
             " expires_at, has_photo, zone, photo_source, photo_lat, photo_lng, photo_accuracy_m,"
-            " photo_captured_at) VALUES (?,?,?,?,?,?,?,?, 1, 'available', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " photo_captured_at, allow_individual_claims)"
+            " VALUES (?,?,?,?,?,?,?,?, 1, 'available', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (user["id"], data["food_name"].strip(), str(data["quantity"]).strip(), diet,
              json.dumps([a.strip() for a in allergens]), db.iso(prepared), db.iso(deadline),
              data["location"].strip(), db.iso(now), category, db.iso(start), db.iso(expires),
@@ -787,7 +817,8 @@ def create_app(db_path=None, samples=None):
              "in_app_camera" if photo else None,
              photo_loc[0] if photo else None, photo_loc[1] if photo else None,
              photo_loc[2] if photo else None,
-             db.iso(now) if photo else None),
+             db.iso(now) if photo else None,
+             1 if allow_individuals else 0),
         )
         if photo:
             c.execute("INSERT INTO listing_photos (listing_id, mime, data) VALUES (?,?,?)",
@@ -859,7 +890,7 @@ def create_app(db_path=None, samples=None):
                 }
                 if (
                     user is not None
-                    and user["role"] == "agency"
+                    and user["role"] in ("agency", "individual")
                     and cl["agency_id"] == user["id"]
                     and cl["status"] in ("active", "collected")
                 ):
@@ -1234,11 +1265,31 @@ def create_app(db_path=None, samples=None):
     def agency_verified(uid):
         return conn().execute(VERIFIED_AGENCY_SQL + "AND u.id = ?", (uid,)).fetchone() is not None
 
+    def claimant_in_good_standing(uid):
+        """Agencies must stay verified; individuals must stay approved and unblocked."""
+        u = conn().execute("SELECT role, approved, blocked FROM users WHERE id = ?", (uid,)).fetchone()
+        if u is None:
+            return False
+        if u["role"] == "individual":
+            return bool(u["approved"]) and not u["blocked"]
+        return agency_verified(uid)
+
     @app.post("/api/listings/<int:lid>/claim")
     def claim_listing(lid):
         user = current_user()
-        if user["role"] != "agency" or not agency_verified(user["id"]):
-            raise ApiError(403, "Only verified, unblocked agencies can claim")
+        if user["role"] == "individual":
+            row = conn().execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
+            if row is None:
+                raise ApiError(404, "Listing not found")
+            if not user["approved"]:
+                raise ApiError(403, "Individual accounts must be approved by an admin before claiming")
+            if not row["allow_individual_claims"]:
+                raise ApiError(403, "The donor has not allowed individuals to claim this batch")
+            plates = plates_in_quantity(row["quantity"])
+            if plates is None or plates > INDIVIDUAL_MAX_PLATES:
+                raise ApiError(403, "Individuals can claim only batches of %d plates or fewer" % INDIVIDUAL_MAX_PLATES)
+        elif user["role"] != "agency" or not agency_verified(user["id"]):
+            raise ApiError(403, "Only verified receiver organisations (or eligible individuals) can claim")
         data = body_dict()
         expected_version = data.get("expected_version")
         if expected_version is not None:
@@ -1352,8 +1403,8 @@ def create_app(db_path=None, samples=None):
             raise ApiError(409, "Listing is not claimed")
         if listing["pickup_start"] and db.iso(db.utcnow()) < listing["pickup_start"]:
             raise ApiError(409, "Pickup window has not opened yet (opens %s)" % listing["pickup_start"])
-        if not agency_verified(claim["agency_id"]):
-            raise ApiError(409, "The claiming agency is no longer verified or is blocked; pickup cannot be confirmed")
+        if not claimant_in_good_standing(claim["agency_id"]):
+            raise ApiError(409, "The claimant is no longer verified/approved or is blocked; pickup cannot be confirmed")
         if not hmac.compare_digest(code, claim["pickup_code"]):
             raise ApiError(403, "Wrong pickup code")
         c = conn()
@@ -1602,8 +1653,8 @@ def create_app(db_path=None, samples=None):
     @app.post("/api/listings/<int:lid>/release")
     def release(lid):
         user = current_user()
-        if user["role"] != "agency":
-            raise ApiError(403, "Only agencies can release a claim")
+        if user["role"] not in ("agency", "individual"):
+            raise ApiError(403, "Only the claimant can release a claim")
         listing = get_listing(lid)
         claim = active_claim(lid)
         if claim is None or claim["agency_id"] != user["id"]:
@@ -1706,7 +1757,7 @@ def create_app(db_path=None, samples=None):
     def my_listings():
         user = current_user()
         c = conn()
-        if user["role"] == "agency":
+        if user["role"] in ("agency", "individual"):
             rows = c.execute(
                 "SELECT l.*, u.name AS canteen_name, " + DONOR_STATUS + ", cl.id AS claim_id, cl.status AS claim_status, "
                 "cl.pickup_code AS pickup_code FROM claims cl JOIN listings l ON l.id = cl.listing_id "
@@ -1715,7 +1766,7 @@ def create_app(db_path=None, samples=None):
             return jsonify([dict(listing_json(r), claim_id=r["claim_id"], claim_status=r["claim_status"],
                                  pickup_code=r["pickup_code"]) for r in rows])
         if user["role"] not in ("canteen", "admin"):
-            return jsonify([])  # individuals neither post nor claim listings
+            return jsonify([])  # visitors/other roles: nothing of their own (claimants are handled above)
         where, args = ("WHERE l.canteen_id = ? ", (user["id"],)) if user["role"] == "canteen" else ("", ())
         rows = c.execute(
             "SELECT l.*, u.name AS canteen_name, " + DONOR_STATUS + ", ag.name AS claimed_by_name FROM listings l "

@@ -52,7 +52,7 @@
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/></svg>
           <span>Home</span>
         </a>
-        <a class="nav-pill active" href="/app" data-route-link data-nav="home" data-tip="3D Globe & Live Map Hub">
+        <a class="nav-pill" href="/map" data-route-link data-nav="home" data-tip="3D Globe & Live Map Hub">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 0 0 18M12 3a14 14 0 0 1 0 18"/></svg>
           <span>Map</span>
         </a>
@@ -224,7 +224,8 @@
     <section id="batchesView" class="route-view container" data-view="batches">
       <div class="page-head">
         <div>
-          <h1>Surplus Batches</h1>
+          <h1>Food available now</h1>
+          <p id="roleHint" class="role-hint muted" role="note"></p>
         </div>
         <div class="header-actions">
           <a href="/donor" data-route-link class="icon-btn" aria-label="Post Surplus" data-tip="Post New Surplus Batch">
@@ -290,6 +291,13 @@
         </div>
       </div>
 
+      <div class="status-strip-row">
+        <div id="statsLine" class="stats-pill tabular-nums"></div>
+        <div id="enforcementLine" class="stats-pill tabular-nums hidden"></div>
+      </div>
+
+      <div id="listingsGrid" class="batches-grid"></div>
+
       <div class="card compact-card glass-panel">
         <div class="card-top" style="margin-bottom:6px;">
           <div style="display:flex;align-items:center;gap:8px;">
@@ -302,13 +310,6 @@
         </div>
         <div id="batchesDemandStrip" class="demand-tags-strip"></div>
       </div>
-
-      <div class="status-strip-row">
-        <div id="statsLine" class="stats-pill tabular-nums"></div>
-        <div id="enforcementLine" class="stats-pill tabular-nums hidden"></div>
-      </div>
-
-      <div id="listingsGrid" class="batches-grid"></div>
     </section>
 
     <!-- =================================================================
@@ -455,6 +456,7 @@
                 <label class="span-2">Location *
                   <input type="text" name="location" placeholder="e.g. Central Canteen, Gate 2" required />
                 </label>
+                <label class="checkbox-line span-2"><input type="checkbox" id="allowIndividualClaims" name="allow_individual_claims" /> Individuals may claim (only if the quantity is 10 plates or fewer)</label>
                 <div class="span-2 photo-capture" id="photoCapture">
                   <span class="photo-capture-label">Photo (optional, taken in the app)</span>
                   <div class="photo-capture-actions">

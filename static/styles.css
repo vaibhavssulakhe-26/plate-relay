@@ -896,6 +896,8 @@ body.map-route.map-intro-active .pr-notice-line {
 .volunteer-inline { margin-top: 10px; }
 .volunteer-inline summary { cursor: pointer; font-size: 0.8rem; font-weight: 600; color: var(--green); }
 .volunteer-inline textarea, #volunteerForm textarea { width: 100%; margin-top: 6px; }
+.role-hint { margin-top: 4px; font-size: 0.84rem; color: var(--ink-secondary); }
+.next-step { font-size: 0.78rem; color: var(--ink-secondary); background: var(--green-soft); border-radius: var(--radius-sm); padding: 6px 8px; margin-top: 6px; }
 .capture-meta { font-size: 0.74rem; color: var(--muted); margin: -4px 0 10px; }
 
 /* ---- Batch Inspector (/batches/[id]) --------------------------------- */

@@ -119,7 +119,8 @@
     var state = { mode: 'signup', path: null, role: null };
     var form = document.getElementById('gsForm');
     var msg = document.getElementById('gsMsg');
-    var homeFor = { canteen: '/donor', agency: '/receiver', individual: '/receiver', admin: '/app' };
+    // After sign-in everyone lands on the food list first (/app); the map is one click away.
+    var homeFor = { canteen: '/app', agency: '/app', individual: '/app', admin: '/app' };
     var roleLabel = { canteen: 'Donor organisation', agency: 'Receiver organisation', individual: 'Individual', admin: 'Admin' };
 
     function press(group, attr, value) {
@@ -200,6 +201,11 @@
         submit.disabled = false;
       }
     });
+
+    // Links from the homepage can preselect the path (?path=organization|individual) or sign-in (?mode=signin).
+    var qs = new URLSearchParams(window.location.search);
+    if (qs.get('mode') === 'signin') { state.mode = 'signin'; press(null, 'data-mode', 'signin'); }
+    if (qs.get('path') === 'organization' || qs.get('path') === 'individual') { state.path = qs.get('path'); press(null, 'data-path', state.path); }
 
     fetch('/api/auth/status', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (s) {
       if (s && s.demo_mode) document.getElementById('gsDemoNote').classList.remove('hidden');

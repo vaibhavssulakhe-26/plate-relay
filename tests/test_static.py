@@ -16,7 +16,8 @@ def test_home_serves_animated_intro_page(client):
     response = client.get("/")
     assert response.status_code == 200
     text = response.get_data(as_text=True)
-    assert "Nourishment" in text
+    assert "Surplus to plates, <em>not bins</em>." in text
+    assert "nourishment" not in text.lower() and "unbound" not in text.lower()
     assert "PlateRelay does not certify food safety." in text
     assert "Open App" not in text
     assert '<a class="pill-btn primary" id="nav-get-started" href="/get-started">Get Started</a>' in text
@@ -68,7 +69,8 @@ def test_story_serves_scroll_homepage(client):
     response = client.get("/story")
     assert response.status_code == 200
     text = response.get_data(as_text=True)
-    assert "Nourishment" in text
+    assert "Surplus to plates, <em>not bins</em>." in text
+    assert "nourishment" not in text.lower() and "unbound" not in text.lower()
     assert "PlateRelay does not certify food safety." in text
     assert "Open App" not in text
     assert '<a class="pill-btn primary" id="nav-get-started" href="/get-started">Get Started</a>' in text
@@ -260,3 +262,55 @@ def test_register_forms_offer_individual_accounts(client):
         assert '<option value="individual">' in text and 'href="/get-started"' in text
     js = client.get("/static/app.js").get_data(as_text=True)
     assert "/api/volunteer" in js and "withdrawVolunteerOffer" in js
+
+
+def test_story_is_daytime_only_and_turn_section_is_signup_entry(client):
+    text = client.get("/story").get_data(as_text=True)
+    # No dusk/night palettes or dark ending.
+    for dark in ("#0c1b16", "#0b1411", "[12, 27, 22]", "[11, 20, 17]"):
+        assert dark not in text
+    turn = text[text.index('id="panel-4"'):text.index('id="panel-5"')]
+    assert "Now it's your turn" in turn
+    assert 'href="/get-started?path=organization"' in turn and 'href="/get-started?path=individual"' in turn
+    assert 'href="/get-started?mode=signin"' in turn
+    for gone in ("home-option", "Preview Sample Relay", "triggerBroadcast", "Community Shelter", "Orphanage"):
+        assert gone not in turn
+    assert "triggerBroadcast" not in text
+
+
+def test_dashboard_starts_with_food_and_map_has_its_own_route(client):
+    assert client.get("/map").status_code == 200
+    html = client.get("/app").get_data(as_text=True)
+    assert "<h1>Food available now</h1>" in html and 'id="roleHint"' in html
+    assert 'href="/map" data-route-link data-nav="home"' in html
+    js = client.get("/static/app.js").get_data(as_text=True)
+    assert 'if (path === "/map") return { view: "home"' in js
+    assert 'href="/map?listing=${l.id}"' in js            # Inspect opens the map focused on the batch
+    for field in ('kvRow("Serves"', 'kvRow("Status"', 'class="next-step"', "function renderRoleHint"):
+        assert field in js
+    assert "focusZone" in client.get("/static/map.js").get_data(as_text=True)
+    gs = client.get("/get-started").get_data(as_text=True)
+    assert "var homeFor = { canteen: '/app', agency: '/app', individual: '/app', admin: '/app' };" in gs
+
+
+def test_how_it_works_flow_and_impact_problem_panel(client):
+    text = client.get("/story").get_data(as_text=True)
+    for step in ("Step 1: Post", "Step 2: Claim", "Step 3: Pickup code", "Step 4: Handover", "Step 5: Receipt / Audit"):
+        assert f'aria-label="{step}"' in text
+    assert 'id="flowCard"' in text and "Single claim lock" in text and "append-only and hash-chained" in text
+    impact = text[text.index('id="panel-3"'):text.index('id="panel-4"')]
+    for line in ("Good food is thrown away at closing time.", "Two groups can turn up for the same batch.",
+                 "Missed pickups go unnoticed.", "Nothing records what happened."):
+        assert line in impact
+    assert "Notes from the kitchen" not in text and "contenteditable" not in text
+    import re
+    assert not re.search(r"\d+\s*(%|tonnes|kg|meals saved)", impact)
+
+
+def test_role_navigation_and_individual_claim_ui(client):
+    html = client.get("/app").get_data(as_text=True)
+    assert 'id="allowIndividualClaims"' in html and "10 plates or fewer" in html
+    js = client.get("/static/app.js").get_data(as_text=True)
+    assert "function applyRoleNav()" in js and "function canClaimBatch(l)" in js
+    assert 'donor: ["canteen", "admin"].includes(role)' in js
+    assert "allow_individual_claims: Boolean(" in js

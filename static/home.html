@@ -364,8 +364,8 @@
 
     .hero-title {
       font-family: var(--serif);
-      font-size: clamp(3.3rem, 8vw, 6.5rem);
-      line-height: 0.94;
+      font-size: clamp(2.6rem, 6.4vw, 5.4rem);
+      line-height: 0.98;
       font-weight: 400;
       letter-spacing: -0.025em;
       color: var(--ink-dark);
@@ -570,154 +570,50 @@
       font-weight: 500;
     }
 
-    .sheet-body {
-      font-family: var(--editorial);
-      font-size: 1.08rem;
-      line-height: 1.65;
-      color: #1f332b;
-      outline: none;
-      min-height: 145px;
-    }
+    /* Impact: problem and fix */
+    .impact-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .impact-grid h3 { font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--terracotta); margin-bottom: 6px; font-weight: 500; }
+    .impact-grid ul { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .impact-grid li { font-size: 0.86rem; line-height: 1.45; color: #1f332b; padding-left: 14px; position: relative; }
+    .impact-grid li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 6px; height: 6px; border-radius: 50%; background: rgba(15, 36, 29, 0.35); }
+    .impact-grid div:last-child li::before { background: var(--sage); }
+    .impact-foot { margin-top: 12px; font-size: 0.76rem; opacity: 0.75; }
 
-    .sheet-body[contenteditable="true"] {
-      background: rgba(224, 90, 43, 0.06);
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1px dashed rgba(224, 90, 43, 0.45);
-    }
+    /* How it works: circular flow + flashcard */
+    .flow-card { position: absolute; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); left: calc(28px + env(safe-area-inset-left, 0px)); width: min(520px, calc(100vw - 56px)); }
+    .flow-wrap { display: grid; grid-template-columns: 190px 1fr; gap: 14px; align-items: center; }
+    .flow-ring { width: 190px; height: 190px; overflow: visible; }
+    .flow-track { fill: none; stroke: rgba(15, 36, 29, 0.18); stroke-width: 2; stroke-dasharray: 4 5; }
+    .flow-arrow { fill: none; stroke: rgba(15, 36, 29, 0.4); stroke-width: 2; }
+    .flow-centre { font-family: var(--mono); font-size: 9px; fill: var(--ink-muted); letter-spacing: 0.04em; }
+    .flow-node { cursor: pointer; }
+    .flow-node circle { fill: rgba(255, 255, 255, 0.9); stroke: rgba(15, 36, 29, 0.25); stroke-width: 1.5; transition: fill 0.2s ease, stroke 0.2s ease; }
+    .flow-node text { font-family: var(--sans); font-size: 9.5px; font-weight: 600; fill: var(--ink-dark); pointer-events: none; }
+    .flow-node:hover circle, .flow-node:focus-visible circle { stroke: var(--terracotta); }
+    .flow-node.active circle { fill: var(--ink-dark); stroke: var(--ink-dark); }
+    .flow-node.active text { fill: #fbf7ee; }
+    .flow-node:focus { outline: none; }
+    .flashcard { font-size: 0.84rem; line-height: 1.45; }
+    .flash-step { font-family: var(--mono); font-size: 0.64rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.65; }
+    .flash-title { font-family: var(--serif); font-size: 1.5rem; margin: 2px 0 6px; }
+    .flashcard p { margin-top: 4px; }
+    .flash-rule { opacity: 0.85; }
 
-    .sheet-footer {
-      margin-top: 18px;
-      padding-top: 14px;
-      border-top: 1px solid rgba(15, 36, 29, 0.12);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
+    /* Chapter 5: Get started (sign up / sign in entry) */
+    .join-card { width: min(460px, calc(100vw - 32px)); }
+    .join-sub { font-size: 0.88rem; line-height: 1.5; opacity: 0.85; margin-bottom: 14px; }
+    .join-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .join-choice {
+      display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 14px;
+      border: 1px solid rgba(15, 36, 29, 0.14); background: rgba(255, 255, 255, 0.55);
+      color: var(--ink-dark); text-decoration: none; transition: border-color 0.2s ease, transform 0.2s ease;
     }
-
-    /* Chapter 5: The Dispatch Terminal (Monitor Overlay) */
-    .terminal-card {
-      pointer-events: auto;
-      width: min(560px, calc(100vw - 40px));
-      background: rgba(11, 24, 19, 0.86);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      color: #e6f0ea;
-      border: 1px solid rgba(94, 234, 212, 0.22);
-      border-radius: 22px;
-      padding: 26px;
-      box-shadow:
-        0 30px 90px rgba(0, 0, 0, 0.65),
-        inset 0 0 40px rgba(94, 234, 212, 0.06);
-      font-family: var(--mono);
-    }
-
-    .crt-top {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.72rem;
-      color: var(--mint-glow);
-      border-bottom: 1px solid rgba(94, 234, 212, 0.2);
-      padding-bottom: 10px;
-      margin-bottom: 16px;
-    }
-
-    .crt-heading {
-      font-family: var(--serif);
-      font-size: 2rem;
-      color: #f7f5ef;
-      margin-bottom: 6px;
-    }
-
-    .crt-sub {
-      font-family: var(--sans);
-      font-size: 0.86rem;
-      color: #adc2b6;
-      margin-bottom: 16px;
-      line-height: 1.5;
-    }
-
-    .care-homes {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin-bottom: 16px;
-    }
-
-    .home-option {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 11px 14px;
-      border-radius: 12px;
-      border: 1px solid rgba(94, 234, 212, 0.18);
-      background: rgba(255, 255, 255, 0.03);
-      color: inherit;
-      cursor: pointer;
-      text-align: left;
-      font-family: var(--mono);
-      font-size: 0.74rem;
-      transition: all 0.2s ease;
-    }
-
-    .home-option:hover,
-    .home-option.selected {
-      border-color: var(--mint-glow);
-      background: rgba(94, 234, 212, 0.12);
-    }
-
-    .dispatch-btn {
-      width: 100%;
-      padding: 13px 16px;
-      border-radius: 12px;
-      border: none;
-      background: var(--terracotta);
-      color: #fffaf2;
-      font-family: var(--sans);
-      font-size: 0.86rem;
-      font-weight: 600;
-      letter-spacing: 0.03em;
-      cursor: pointer;
-      transition: transform 0.15s ease, background 0.2s ease, box-shadow 0.2s ease;
-      box-shadow: 0 10px 24px rgba(224, 90, 43, 0.3);
-    }
-
-    .dispatch-btn:hover {
-      background: #eb6a3d;
-      transform: translateY(-1px);
-    }
-
-    .dispatch-status {
-      margin-top: 12px;
-      font-size: 0.74rem;
-      color: var(--mint-glow);
-      min-height: 20px;
-    }
-
-    .terminal-link {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      width: 100%;
-      margin-top: 12px;
-      padding: 10px 14px;
-      border-radius: 12px;
-      border: 1px solid rgba(94, 234, 212, 0.25);
-      background: rgba(94, 234, 212, 0.06);
-      color: var(--mint-glow);
-      font-family: var(--mono);
-      font-size: 0.74rem;
-      text-decoration: none;
-      transition: all 0.2s ease;
-    }
-
-    .terminal-link:hover {
-      border-color: var(--mint-glow);
-      background: rgba(94, 234, 212, 0.14);
-    }
+    .join-choice:hover, .join-choice:focus-visible { border-color: var(--terracotta); transform: translateY(-1px); }
+    .join-choice strong { font-size: 1rem; }
+    .join-choice span { font-size: 0.78rem; opacity: 0.75; }
+    .join-foot { margin-top: 12px; font-size: 0.78rem; opacity: 0.8; }
+    .join-foot a { color: var(--terracotta); }
+    @media (max-width: 420px) { .join-choices { grid-template-columns: 1fr; } }
 
     /* Bottom Persistent Journey Dock */
     .journey-dock {
@@ -764,7 +660,7 @@
       font-weight: 600;
     }
 
-    /* "Notes from the kitchen" sits bottom-left so the handover stays visible in the scene. */
+    /* The Impact card sits bottom-left so the handover stays visible in the scene. */
     #panel-3 {
       align-items: flex-end;
       justify-content: flex-start;
@@ -891,6 +787,12 @@
       .paper-sheet {
         padding: 24px 20px 20px;
       }
+      .impact-grid { grid-template-columns: 1fr; gap: 10px; }
+      .flow-card { left: 14px; right: 14px; width: auto; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); padding: 14px 16px; }
+      .flow-wrap { grid-template-columns: 120px 1fr; gap: 10px; }
+      .flow-ring { width: 120px; height: 120px; }
+      .flash-title { font-size: 1.15rem; }
+      .flashcard { font-size: 0.76rem; }
     }
   </style>
 </head>
@@ -918,10 +820,9 @@
     <section class="chapter-panel active" id="panel-0">
       <div class="hero-copy">
         <div class="eyebrow">Surplus Food Redistribution Network</div>
-        <h1 class="hero-title">Nourishment, <em>unbound</em>.</h1>
+        <h1 class="hero-title">Surplus to plates, <em>not bins</em>.</h1>
         <p class="hero-sub">
-          Connecting kitchens with surplus meals directly to approved agencies,
-          old age homes, and community shelters—before good food ever sees a bin.
+          Canteen surplus reaches people nearby before closing time.
           PlateRelay does not certify food safety.
         </p>
         <div class="scroll-cue">Scroll to trace the relay ↓ · Sample scenario, fictional</div>
@@ -929,7 +830,40 @@
     </section>
 
     <!-- Chapter 2: packing and posting play in the 3D scene (step card on the right) -->
-    <section class="chapter-panel" id="panel-1" aria-label="How it works: packing and posting"></section>
+    <section class="chapter-panel" id="panel-1" aria-label="How it works">
+      <div class="floating-card flow-card">
+        <div class="card-kicker">02 · How it works</div>
+        <div class="flow-wrap">
+          <svg class="flow-ring" viewBox="0 0 220 220" role="group" aria-label="PlateRelay flow: Post, Claim, Pickup code, Handover, Receipt and audit, then back to Post">
+            <circle class="flow-track" cx="110" cy="110" r="80"></circle>
+            <path class="flow-arrow" d="M150 38 l8 -1 l-3 7"></path>
+            <text class="flow-centre" x="110" y="106" text-anchor="middle">One batch,</text>
+            <text class="flow-centre" x="110" y="120" text-anchor="middle">one claim</text>
+          <g class="flow-node active" data-step="0" role="button" tabindex="0" aria-label="Step 1: Post">
+            <circle cx="110.0" cy="30.0" r="27"></circle>
+            <text x="110.0" y="33.0" text-anchor="middle"><tspan x="110.0" dy="0">Post</tspan></text>
+          </g>
+          <g class="flow-node" data-step="1" role="button" tabindex="0" aria-label="Step 2: Claim">
+            <circle cx="186.1" cy="85.3" r="27"></circle>
+            <text x="186.1" y="88.3" text-anchor="middle"><tspan x="186.1" dy="0">Claim</tspan></text>
+          </g>
+          <g class="flow-node" data-step="2" role="button" tabindex="0" aria-label="Step 3: Pickup code">
+            <circle cx="157.0" cy="174.7" r="27"></circle>
+            <text x="157.0" y="172.7" text-anchor="middle"><tspan x="157.0" dy="0">Pickup</tspan><tspan x="157.0" dy="11">code</tspan></text>
+          </g>
+          <g class="flow-node" data-step="3" role="button" tabindex="0" aria-label="Step 4: Handover">
+            <circle cx="63.0" cy="174.7" r="27"></circle>
+            <text x="63.0" y="177.7" text-anchor="middle"><tspan x="63.0" dy="0">Handover</tspan></text>
+          </g>
+          <g class="flow-node" data-step="4" role="button" tabindex="0" aria-label="Step 5: Receipt / Audit">
+            <circle cx="33.9" cy="85.3" r="27"></circle>
+            <text x="33.9" y="83.3" text-anchor="middle"><tspan x="33.9" dy="0">Receipt</tspan><tspan x="33.9" dy="11">Audit</tspan></text>
+          </g>
+          </svg>
+          <div class="flashcard" id="flowCard" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
 
     <!-- Chapter 3: The Relay Pond -->
     <section class="chapter-panel" id="panel-2">
@@ -956,62 +890,50 @@
       </div>
     </section>
 
-    <!-- Chapter 4: The Floating Sheet ("Notes from the Kitchen") -->
+    <!-- Chapter 4: Impact — the problem and what PlateRelay changes -->
     <section class="chapter-panel" id="panel-3">
-      <div class="paper-sheet">
+      <div class="paper-sheet impact-sheet">
         <div class="sheet-header">
-          <div class="sheet-title">Notes from the kitchen</div>
-          <div class="sheet-date">SAMPLE SCENARIO, FICTIONAL</div>
+          <div class="sheet-title">Why PlateRelay</div>
+          <div class="sheet-date">THE PROBLEM AND THE FIX</div>
         </div>
-        <div class="sheet-body" id="ledger-text" contenteditable="false">
-          Evening service wrapped early and some trays were left untouched.
-          Rice, dal and rotis were packed in sealed steel containers and posted as one listing.
-          One approved agency claimed it, and their volunteer collected it at the counter with the pickup code.
-          The handover receipt is in the audit trail.
-        </div>
-        <div class="sheet-footer">
-          <div class="chip-group" style="margin-top:0;">
-            <button class="chip active" onclick="toggleEditLedger(this)">Edit Note</button>
-            <button class="chip" onclick="stampDonor('Wedding Hall')">+ Wedding Preset</button>
-            <button class="chip" onclick="stampDonor('Office Cafeteria')">+ Office Preset</button>
+        <div class="impact-grid">
+          <div>
+            <h3>Today</h3>
+            <ul>
+              <li>Good food is thrown away at closing time.</li>
+              <li>There is no quick way to reach receivers nearby.</li>
+              <li>Two groups can turn up for the same batch.</li>
+              <li>Missed pickups go unnoticed.</li>
+              <li>Nothing records what happened.</li>
+            </ul>
           </div>
-          <button class="pill-btn primary" onclick="jumpToChapter(4)">Send to Terminal →</button>
+          <div>
+            <h3>With PlateRelay</h3>
+            <ul>
+              <li>Donors post a batch with a pickup window and a safety checklist.</li>
+              <li>Approved receivers see it on the food list and the map.</li>
+              <li>A claim lock lets exactly one receiver claim it.</li>
+              <li>A missed pickup can be reopened for others or closed as expired.</li>
+              <li>A pickup code, a receipt and an append-only audit trail record every handover.</li>
+            </ul>
+          </div>
         </div>
+        <p class="impact-foot">PlateRelay does not certify food safety.</p>
       </div>
     </section>
 
-    <!-- Chapter 5: The Dispatch Terminal -->
+    <!-- Chapter 5: Get started (sign up / sign in via /get-started) -->
     <section class="chapter-panel" id="panel-4">
-      <div class="terminal-card">
-        <div class="crt-top">
-          <span>PLATE_RELAY // DISPATCH_TERM_v2.6</span>
-          <span>● SAMPLE SCENARIO, FICTIONAL</span>
+      <div class="floating-card join-card">
+        <div class="card-kicker">05 · Get started</div>
+        <h2 class="card-title">Now it's your turn</h2>
+        <p class="join-sub">Sign up or sign in. An admin approves new accounts before they can post, claim or request food.</p>
+        <div class="join-choices">
+          <a class="join-choice" href="/get-started?path=organization"><strong>Organisation</strong><span>Donor or receiver</span></a>
+          <a class="join-choice" href="/get-started?path=individual"><strong>Individual</strong><span>Request food and volunteer</span></a>
         </div>
-        <div class="crt-heading">Now it's your turn.</div>
-        <p class="crt-sub">
-          Sample scenario, fictional: select an approved agency to see how a surplus batch is offered for pickup. Nothing is sent from this page. PlateRelay does not certify food safety.
-        </p>
-
-        <div class="care-homes" id="care-homes">
-          <button class="home-option selected" data-home="an NGO">
-            <span>🤝 NGOs</span>
-            <span>example</span>
-          </button>
-          <button class="home-option" data-home="an orphanage">
-            <span>🏠 Orphanage</span>
-            <span>example</span>
-          </button>
-          <button class="home-option" data-home="a community shelter">
-            <span>🌿 Community Shelter</span>
-            <span>example</span>
-          </button>
-        </div>
-
-        <button class="dispatch-btn" id="broadcast-btn" onclick="triggerBroadcast()">
-          Preview Sample Relay
-        </button>
-        <div class="dispatch-status" id="dispatch-status"></div>
-        <a class="terminal-link" href="/app">Open Live Dashboard →</a>
+        <p class="join-foot">Already have an account? <a href="/get-started?mode=signin">Sign in</a>. PlateRelay does not certify food safety.</p>
       </div>
     </section>
 
@@ -1055,7 +977,7 @@
       <div class="pop-title">Missed-pickup recovery</div>
       <p>If nobody arrives in the pickup window, the canteen marks a missed pickup. The batch can be reopened for another agency while time remains, or closed as expired.</p>
     </div>
-    <div class="story-pop" data-from="3.12" data-to="3.62">
+    <div class="story-pop" data-from="3.08" data-to="3.5">
       <div class="pop-step">Step 5 · Receipt</div>
       <div class="pop-title">Audit trail</div>
       <p>Each step is written to an append-only, hash-chained audit log, and the handover gets a receipt.</p>
@@ -1088,16 +1010,15 @@
     root.classList.add('scene-static');
 
     // Page colours per chapter, used when the 3D scene is not running.
-    var stops = [[251, 247, 238], [239, 228, 209], [12, 27, 22], [11, 20, 17]];
+    // Daytime only: the page stays light through every chapter (no dusk or night).
+    var stops = [[251, 247, 238], [244, 238, 226]];
     function smoothstep(a, b, v) { var x = Math.max(0, Math.min(1, (v - a) / (b - a))); return x * x * (3 - 2 * x); }
     function mix(c1, c2, t) { return [c1[0] + (c2[0] - c1[0]) * t, c1[1] + (c2[1] - c1[1]) * t, c1[2] + (c2[2] - c1[2]) * t]; }
     function pageColor(j) {
-      if (j < 1.3) return mix(stops[0], stops[1], smoothstep(0.6, 1.3, j));
-      if (j < 3.2) return mix(stops[1], stops[2], smoothstep(1.3, 2.2, j));
-      return mix(stops[2], stops[3], smoothstep(3.2, 4.0, j));
+      return mix(stops[0], stops[1], smoothstep(0.6, 1.3, j));
     }
 
-    var chapterLabels = ['01 / HARVEST', '02 / PLATE', '03 / RELAY', '04 / LEDGER', '05 / TERMINAL', '06 / TEAM'];
+    var chapterLabels = ['01 / HARVEST', '02 / PLATE', '03 / RELAY', '04 / LEDGER', '05 / JOIN', '06 / TEAM'];
     // Chapter -> dock button (Home, How It Works, Impact, About). How It Works spans two chapters;
     // the Get Started chapter has no dock button (Get Started lives in the top bar).
     var dockForChapter = [0, 1, 1, 2, -1, 3];
@@ -1131,7 +1052,7 @@
         if (navGetStarted) navGetStarted.classList.toggle('active', idx === 4);
         if (journeyReadout) journeyReadout.textContent = chapterLabels[idx];
       }
-      var dark = j >= 1.75;
+      var dark = false;  // daytime only
       if (dark !== lastDark) { lastDark = dark; if (topbar) topbar.classList.toggle('is-dark-bg', dark); }
       // Step pop-up cards follow the scroll position.
       var pop = -1;
@@ -1207,34 +1128,31 @@
       if (mobileMenuBtn) mobileMenuBtn.textContent = isOpen ? '✕' : '☰';
     };
 
-    // UI Bindings: Chapter 4 Ledger
-    window.toggleEditLedger = function (btn) {
-      var el = document.getElementById('ledger-text');
-      var editing = el.getAttribute('contenteditable') === 'true';
-      el.setAttribute('contenteditable', !editing);
-      btn.textContent = editing ? 'Edit Note' : 'Save Note';
-      if (!editing) el.focus();
-    };
-
-    window.stampDonor = function (preset) {
-      var el = document.getElementById('ledger-text');
-      el.textContent = preset + ' — Sample scenario, fictional. Surplus trays packed and labelled, ready for handoff to the nearest approved agency.';
-    };
-
-    // UI Bindings: Chapter 5 Terminal
-    var selectedHome = 'an NGO';
-    document.querySelectorAll('.home-option').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        document.querySelectorAll('.home-option').forEach(function (b) { b.classList.remove('selected'); });
-        btn.classList.add('selected');
-        selectedHome = btn.dataset.home;
-      });
+    // How It Works: flashcards for the circular flow (only features that exist in the app).
+    var flowSteps = [
+      { t: 'Post', who: 'Donor organisation', what: 'posts a batch with a pickup window, hard expiry and the five-point safety checklist.', rule: 'Only approved donor accounts can post; a batch expires automatically at its deadline.' },
+      { t: 'Claim', who: 'Receiver organisation', what: 'claims the batch after ticking the acceptance checklist.', rule: 'Single claim lock: one version-checked update, so a second claim is refused as "batch locked".' },
+      { t: 'Pickup code', who: 'Claiming receiver', what: 'gets a 4-digit pickup code that only they can see.', rule: 'Everyone else sees ****; the code is checked at pickup.' },
+      { t: 'Handover', who: 'Donor', what: 'confirms the pickup by entering the receiver\'s code during the window.', rule: 'No pickup before the window opens; a missed pickup can be reopened or closed as expired.' },
+      { t: 'Receipt / Audit', who: 'PlateRelay', what: 'creates a handover receipt and logs every step.', rule: 'The audit trail is append-only and hash-chained.' }
+    ];
+    var flowCard = document.getElementById('flowCard');
+    function showFlowStep(i) {
+      var st = flowSteps[i];
+      if (!flowCard || !st) return;
+      flowCard.innerHTML = '<div class="flash-step">Step ' + (i + 1) + ' of 5</div><div class="flash-title"></div><p><strong>Who:</strong> <span class="flash-who"></span> <span class="flash-what"></span></p><p class="flash-rule"><strong>Rule:</strong> <span></span></p>';
+      flowCard.querySelector('.flash-title').textContent = st.t;
+      flowCard.querySelector('.flash-who').textContent = st.who;
+      flowCard.querySelector('.flash-what').textContent = st.what;
+      flowCard.querySelector('.flash-rule span').textContent = st.rule;
+      document.querySelectorAll('.flow-node').forEach(function (n) { n.classList.toggle('active', Number(n.dataset.step) === i); });
+    }
+    document.querySelectorAll('.flow-node').forEach(function (n) {
+      var go = function () { showFlowStep(Number(n.dataset.step)); };
+      n.addEventListener('click', go);
+      n.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
     });
-
-    window.triggerBroadcast = function () {
-      var status = document.getElementById('dispatch-status');
-      status.textContent = 'SAMPLE ONLY — nothing was sent. In the live app, an approved agency such as ' + selectedHome + ' could claim this batch. Open the app to post a real listing.';
-    };
+    showFlowStep(0);
 
     window.PlateRelay = {
       state: state,
@@ -1367,7 +1285,8 @@
       renderer.shadowMap.autoUpdate = false;
 
       const scene = new THREE.Scene();
-      const bgStops = [new THREE.Color('#fbf7ee'), new THREE.Color('#efe4d1'), new THREE.Color('#0c1b16'), new THREE.Color('#0b1411')];
+      // Daytime only: two light sky tones; no dusk or night anywhere in the story.
+      const bgStops = [new THREE.Color('#fbf7ee'), new THREE.Color('#f4eee2')];
       scene.background = bgStops[0].clone();
       scene.fog = new THREE.FogExp2(bgStops[0].clone(), 0.017);
 
@@ -1720,6 +1639,9 @@
       pad(layout.cloche[0], layout.cloche[1], 0.6);
       layout.lamps.forEach(([x, z]) => pad(x, z, 0.3));
       pad(layout.hq[0], layout.hq[1], 2.1);
+      // City street in front of the site: level a strip for the road and footpaths.
+      const ROAD_Z = 3.5;
+      for (let x = -36; x <= 36; x += 1.5) pad(x, ROAD_Z, 2.0);
       pad(layout.wasteSpot[0], layout.wasteSpot[1], 0.7);
 
       const terrainGeo = new THREE.PlaneGeometry(TW, TD, NX - 1, NZ - 1);
@@ -2166,17 +2088,53 @@
       void dpx; void dpz; void rpx; void rpz;
       // Illustrative people (muted): one volunteer appears at the waste beat and again at the handover.
       const skin = std('#b48a68', 0.8), shirt = std('#7f8f73', 0.85), shirt2 = std('#a5866b', 0.85), trousers = std('#4b4a44', 0.85);
+      // Jointed blocky figure: head, torso, upper/lower arms and legs on pivots (hips, shoulders, elbows).
+      const hairMat = std('#3b3129', 0.9);
       function makePerson(top) {
         const p = new THREE.Group();
-        [-0.045, 0.045].forEach((lx) => add(p, new THREE.CapsuleGeometry(0.035, 0.22, 4, 8), trousers, lx, 0.15, 0));
-        add(p, new THREE.CapsuleGeometry(0.075, 0.2, 4, 10), top, 0, 0.42, 0);
-        add(p, new THREE.SphereGeometry(0.065, 14, 10), skin, 0, 0.64, 0);
+        const hips = 0.3;
+        const legs = [];
+        [-0.042, 0.042].forEach((lx) => {
+          const pivot = new THREE.Group();
+          pivot.position.set(lx, hips, 0);
+          add(pivot, rbox(0.058, 0.28, 0.068, 0.012), trousers, 0, -0.14, 0);
+          add(pivot, rbox(0.062, 0.03, 0.095, 0.01), M.rubber, 0, -0.282, 0.014);
+          p.add(pivot);
+          legs.push(pivot);
+        });
+        add(p, rbox(0.155, 0.24, 0.088, 0.02), top, 0, hips + 0.13, 0);
+        add(p, rbox(0.04, 0.035, 0.04, 0.01), skin, 0, hips + 0.268, 0);
+        add(p, rbox(0.1, 0.11, 0.1, 0.025), skin, 0, hips + 0.34, 0);
+        add(p, rbox(0.106, 0.032, 0.106, 0.01), hairMat, 0, hips + 0.4, 0);
         const arms = new THREE.Group();
-        arms.position.set(0, 0.52, 0);
-        [-0.1, 0.1].forEach((ax) => { const a = add(arms, new THREE.CapsuleGeometry(0.025, 0.18, 4, 8), top, ax, -0.1, 0); a.userData.arm = true; });
+        arms.position.set(0, hips + 0.225, 0);
+        const armPivots = [];
+        [-0.1, 0.1].forEach((ax) => {
+          const shoulder = new THREE.Group();
+          shoulder.position.set(ax, 0, 0);
+          add(shoulder, rbox(0.044, 0.13, 0.052, 0.01), top, 0, -0.065, 0);
+          const elbow = new THREE.Group();
+          elbow.position.set(0, -0.13, 0);
+          add(elbow, rbox(0.04, 0.11, 0.046, 0.01), skin, 0, -0.055, 0);
+          shoulder.add(elbow);
+          shoulder.userData.elbow = elbow;
+          arms.add(shoulder);
+          armPivots.push(shoulder);
+        });
         p.add(arms);
         p.userData.arms = arms;
+        p.userData.legs = legs;
+        p.userData.armPivots = armPivots;
         return p;
+      }
+      // Walking: legs and arms swing with the walk phase; amount 0 = standing still.
+      function walkPose(p, phase, amount) {
+        const sw = Math.sin(phase) * 0.6 * amount;
+        p.userData.legs[0].rotation.x = sw;
+        p.userData.legs[1].rotation.x = -sw;
+        p.userData.armPivots[0].rotation.x = -sw * 0.7;
+        p.userData.armPivots[1].rotation.x = sw * 0.7;
+        p.position.y += Math.abs(Math.sin(phase)) * 0.012 * amount;
       }
       const volunteer = makePerson(shirt);
       const tray = add(volunteer, rbox(0.26, 0.025, 0.18, 0.01), M.steel, 0, 0.44, 0.16, { cast: false });
@@ -2189,7 +2147,7 @@
       const [wsx, wsz] = layout.wasteSpot;
       const wasteY = groundY(wsx, wsz);
       binLid.position.set(wsx, wasteY + 0.53, wsz);
-      const lblWaste = storyLabel(['Expired food is binned', 'Sample scenario, fictional'], wsx - 1.1, wasteY + 1.05, wsz + 0.5, 1.45, 0.45);
+      const lblWaste = storyLabel(['Expired food is binned', 'Sample scenario, fictional'], wsx + 0.55, wasteY + 0.9, wsz - 0.15, 0.62, 0.2);
       const storyLabels = [lblListing, lblClaim, lblCode, lblReceipt, lblWaste];
       const vTan = new THREE.Vector3();
       const vanTarget = new THREE.Vector3();
@@ -2205,7 +2163,7 @@
       // A label fades out while it overlaps the visible pop-up card (any screen size).
       const popsEl = document.getElementById('story-pops');
       const camRight = new THREE.Vector3(), camUp = new THREE.Vector3(), cornerV = new THREE.Vector3();
-      let popRect = null;
+      let popRect = null, lastShownPop = undefined;
       function overlapsPop(sp) {
         if (!popRect) return false;
         const W = window.innerWidth, H = window.innerHeight;
@@ -2235,9 +2193,13 @@
         camRight.setFromMatrixColumn(camera.matrixWorld, 0);
         camUp.setFromMatrixColumn(camera.matrixWorld, 1);
         const shown = popsEl && popsEl.querySelector('.story-pop.show');
-        popRect = shown ? shown.getBoundingClientRect() : null;
-        story.visible = j < 4.2;
-        vanRoot.visible = j < 4.2;
+        // Reading layout every frame forces reflow; refresh only when the card changes (or rarely).
+        if (shown !== lastShownPop || debug.frames % 30 === 0) {
+          lastShownPop = shown;
+          popRect = shown ? shown.getBoundingClientRect() : null;
+        }
+        story.visible = true;
+        vanRoot.visible = true;
         // 1 food packed, then loaded into the van as it leaves
         setStack(donorBoxes, smoother(0.3, 0.8, j) * (1 - smoother(1.76, 1.88, j)));
         // 2 listing posted, 3 one agency claims it
@@ -2255,8 +2217,11 @@
         const atWaste = j < 2.6;
         volunteer.visible = j > 1.7 && j < 3.6;
         if (atWaste) {
-          volunteer.position.set(wsx - 0.42, wasteY, wsz + 0.05);
-          volunteer.rotation.y = Math.PI / 2;
+          const walkIn = smoother(1.84, 1.98, j);
+          volunteer.position.set(wsx - 1.7 + 1.28 * walkIn, wasteY, wsz + 0.7 - 0.65 * walkIn);
+          volunteer.rotation.y = Math.atan2(1.28, -0.65) * (1 - walkIn) + (Math.PI / 2) * walkIn;
+          walkPose(volunteer, walkIn * Math.PI * 6, walkIn > 0 && walkIn < 1 ? 1 : 0);
+          volunteer.userData.armPivots.forEach((a) => { a.userData.elbow.rotation.x = -0.6 - 0.4 * tip; });
           volunteer.userData.arms.rotation.x = -0.9 - 0.5 * tip;
           tray.visible = true; tray.rotation.x = 0; tray.rotation.z = -0.9 * tip; tray.position.set(0.05 * tip, 0.44 + 0.08 * tip, 0.16);
           spoiled.visible = tip < 0.98;
@@ -2272,18 +2237,29 @@
         recipient.visible = j > 2.7 && j < 3.9;
         if (!atWaste) {
           tray.visible = false; spoiled.visible = false;
-          volunteer.position.set(sReceiver.x + 0.15, sReceiver.y, sReceiver.z + 1.25);
+          // The same volunteer walks from the van to the recipient, then hands the box over.
+          const walkOver = smoother(2.9, 3.02, j);
+          volunteer.position.set(sReceiver.x - 0.45 + 0.6 * walkOver, sReceiver.y, sReceiver.z + 0.55 + 0.7 * walkOver);
           volunteer.rotation.y = Math.PI / 2;
-          volunteer.userData.arms.rotation.x = -1.2;
+          walkPose(volunteer, walkOver * Math.PI * 5, walkOver > 0 && walkOver < 1 ? 1 : 0);
+          volunteer.userData.armPivots.forEach((a) => { a.userData.elbow.rotation.x = -0.5; });
+          volunteer.userData.arms.rotation.x = -1.2 + 0.3 * give;
         }
         recipient.position.set(sReceiver.x + 0.85, sReceiver.y, sReceiver.z + 1.3);
         recipient.rotation.y = -Math.PI / 2;
         recipient.userData.arms.rotation.x = -1.2 * give;
+        recipient.userData.armPivots.forEach((a) => { a.userData.elbow.rotation.x = -0.5 * give; });
         handBox.visible = recipient.visible && j > 2.95;
         handBox.position.set(sReceiver.x + 0.32 + 0.36 * give, sReceiver.y + 0.46, sReceiver.z + 1.27);
-        setLabel(lblReceipt, smoother(3.15, 3.25, j) * (1 - smoother(3.5, 3.6, j)));
+        setLabel(lblReceipt, smoother(3.13, 3.21, j) * (1 - smoother(3.3, 3.36, j)));
+        // Only after the handover and receipt does the PlateRelay HQ signboard appear.
+        const hs = smoother(3.3, 3.42, j);
+        hqSign.visible = hs > 0.01;
+        hqSign.scale.set(1, Math.max(0.01, hs), 1);
       }
-      // PlateRelay HQ (illustrative): low pavilion with an exterior signboard.
+      // PlateRelay HQ (illustrative): low pavilion; its signboard appears at the end of the story.
+      let hqSign = null;
+      const towerTops = [];
       {
         const [qx, qz] = layout.hq;
         const g = new THREE.Group();
@@ -2305,8 +2281,9 @@
         add(sg, new THREE.PlaneGeometry(1.62, 0.46), signMat, 0, 0.92, 0.028, { cast: false });
         const sx0 = qx - 0.6, sz0 = qz + 1.45;
         sg.position.set(sx0, groundY(sx0, sz0), sz0);
-        hero.add(sg);
-        contact(sx0, sz0, 1.9, 0.5, 0, 0.45);
+        sg.visible = false;
+        story.add(sg);
+        hqSign = sg;
       }
       // Wheelie bin at the waste beat
       {
@@ -2320,9 +2297,98 @@
       }
 
       createCourierScooter(...layout.scooter);
-      createCommunityDiningSet(...layout.dining);
-      createClocheTable(...layout.cloche);
+      // (The outdoor dining table and cloche were removed: they had no role in the story.)
       layout.lamps.forEach(([x, z]) => createStreetLamp(x, z, 0.62));
+
+      // ---- Modern city street: wide road with lane markings, footpaths, street lights, vehicles ----
+      function stripAlongX(width, depth, zc, lift, mat, segs = 144) {
+        const g = new THREE.PlaneGeometry(width, depth, segs, 1);
+        g.rotateX(-Math.PI / 2);
+        const pos = g.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i), z = pos.getZ(i) + zc;
+          pos.setZ(i, z);
+          pos.setY(i, groundY(x, z) + lift);
+        }
+        g.computeVertexNormals();
+        const m = new THREE.Mesh(g, mat);
+        m.receiveShadow = true;
+        m.userData.keep = true;
+        scene.add(m);
+        return m;
+      }
+      const asphalt = imperfect(std('#5f6366', 0.93), 0.5);
+      const paving = imperfect(std('#cfc8ba', 0.95), 0.8);
+      const marking = std('#ece7da', 0.6);
+      stripAlongX(72, 2.6, ROAD_Z, 0.03, asphalt);
+      stripAlongX(72, 0.75, ROAD_Z - 1.72, 0.07, paving);
+      stripAlongX(72, 0.75, ROAD_Z + 1.72, 0.07, paving);
+      stripAlongX(72, 0.05, ROAD_Z - 1.18, 0.04, marking, 72);
+      stripAlongX(72, 0.05, ROAD_Z + 1.18, 0.04, marking, 72);
+      {
+        // Dashed centre line (instanced)
+        const dashes = [];
+        for (let x = -35.5; x <= 35.5; x += 1.3) dashes.push(x);
+        const dm = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.62, 0.06).rotateX(-Math.PI / 2), marking, dashes.length);
+        dashes.forEach((x, i) => { tmpM.makeTranslation(x, groundY(x, ROAD_Z) + 0.045, ROAD_Z); dm.setMatrixAt(i, tmpM); });
+        dm.receiveShadow = true;
+        scene.add(dm);
+      }
+      [-13, -7, -1, 5, 11].forEach((x) => createStreetLamp(x, ROAD_Z - 1.75, 0.62));
+      function makeCar(color) {
+        const g = new THREE.Group();
+        const paint = new THREE.MeshPhysicalMaterial({ color, roughness: 0.4, clearcoat: on(10) ? 0.7 : 0, clearcoatRoughness: 0.2 });
+        add(g, rbox(0.98, 0.2, 0.44, 0.05), paint, 0, 0.19, 0);
+        add(g, rbox(0.56, 0.17, 0.4, 0.05), paint, -0.06, 0.37, 0);
+        add(g, rbox(0.5, 0.12, 0.41, 0.03), M.glass, -0.06, 0.37, 0, { cast: false });
+        [[-0.3, 0.2], [0.3, 0.2], [-0.3, -0.2], [0.3, -0.2]].forEach(([wx, wz]) => add(g, new THREE.CylinderGeometry(0.085, 0.085, 0.06, 14), M.rubber, wx, 0.09, wz, { rx: Math.PI / 2 }));
+        return g;
+      }
+      [[-9.2, '#6b7f8c'], [8.6, '#b9b2a4']].forEach(([x, c]) => {
+        const car = makeCar(c);
+        car.position.set(x, groundY(x, ROAD_Z + 0.8), ROAD_Z + 0.8);
+        hero.add(car);
+        contact(x, ROAD_Z + 0.8, 1.2, 0.6, 0, 0.55);
+      });
+      const movingCar = makeCar('#8a5a48');
+      movingCar.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+      {
+        const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.62).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: on(8) ? 0.55 : 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+        blob.position.y = 0.01;
+        movingCar.add(blob);
+      }
+      scene.add(movingCar);
+
+      // High-rise towers on the far flanks (instanced; nothing tall sits behind the headline).
+      const towerSpots = [
+        [-17.5, -3.5, 4.2], [-20.8, -0.8, 5.6], [-24.5, -5.2, 7.0], [-19.2, -9.5, 6.2], [-23.6, -12.5, 8.0], [-28.0, -2.0, 6.6],
+        [17.8, -3.2, 4.6], [21.2, -0.4, 6.0], [24.8, -5.6, 7.4], [19.6, -9.8, 5.8], [24.2, -12.8, 8.4], [28.4, -1.6, 6.2]
+      ];
+      {
+        const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+        const x = c.getContext('2d');
+        x.fillStyle = '#d9d4ca'; x.fillRect(0, 0, 64, 128);
+        for (let r = 0; r < 14; r++) for (let k = 0; k < 4; k++) {
+          x.fillStyle = (r * 7 + k * 3) % 5 === 0 ? '#c9b48a' : '#5f707a';
+          x.fillRect(5 + k * 15, 6 + r * 8.6, 10, 5.4);
+        }
+        const towerTex = new THREE.CanvasTexture(c);
+        towerTex.colorSpace = THREE.SRGBColorSpace;
+        towerTex.anisotropy = 4;
+        const towerMat = std('#ffffff', 0.7, { map: towerTex });
+        const towers = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), towerMat, towerSpots.length);
+        const col = new THREE.Color();
+        towerSpots.forEach(([tx, tz, th], i) => {
+          const base = groundY(tx, tz) - 0.4;
+          const w = rand(1.6, 2.4), d = rand(1.6, 2.4);
+          tmpM.compose(tmpP.set(tx, base + th / 2, tz), tmpQ.identity(), tmpS.set(w, th, d));
+          towers.setMatrixAt(i, tmpM);
+          towers.setColorAt(i, col.set('#ffffff').offsetHSL(0, -0.05, rand(-0.06, 0.03)));
+          towerTops.push(new THREE.Vector3(tx - w / 2, base + th, tz - d / 2), new THREE.Vector3(tx + w / 2, base + th, tz + d / 2));
+        });
+        towers.castShadow = true; towers.receiveShadow = true;
+        scene.add(towers);
+      }
 
       // Flagstone path along the old relay road (instanced).
       {
@@ -2378,7 +2444,7 @@
 
       // Hero bounding box (used to keep the scene below the hero text).
       heroBox.setFromObject(hero);
-      const topPoints = [];
+      const topPoints = [...towerTops];
       hero.children.forEach((g) => {
         if (g.isInstancedMesh) return;
         const bb = new THREE.Box3().setFromObject(g);
@@ -2511,7 +2577,7 @@
         let placed = 0, guard = 0;
         while (placed < grassCount && guard++ < grassCount * 6) {
           const x = rand(-17, 17), z = rand(-10, 3.5);
-          if (nearRoad(x, z) || blocked.some(([bx, bz, r]) => Math.hypot(x - bx, z - bz) < r)) continue;
+          if (nearRoad(x, z) || Math.abs(z - ROAD_Z) < 2.1 || blocked.some(([bx, bz, r]) => Math.hypot(x - bx, z - bz) < r)) continue;
           tmpM.compose(tmpP.set(x, groundY(x, z) - 0.01, z), tmpQ.setFromEuler(tmpE.set(rand(-0.25, 0.25), rand(0, Math.PI * 2), rand(-0.25, 0.25))), tmpS.set(1, rand(0.6, 1.25), 1));
           grass.setMatrixAt(placed, tmpM);
           col.copy(gcol[Math.floor(rng() * gcol.length)]);
@@ -2650,10 +2716,10 @@
         new THREE.Vector3(0.2, 3.0, 10.5),    // 1 How It Works: packing and posting at the canteen
         new THREE.Vector3(1.6, 3.6, 10.5),    // 2 How It Works: claim and the van on the path
         new THREE.Vector3(1.4, 2.7, 8.6),     // 3 Impact: handover and receipt (right of the ledger card)
-        new THREE.Vector3(1.0, 6.0, -6.0),    // 3.5 rise over the village towards the lake
-        new THREE.Vector3(0, 1.3, -36.0),     // 4 Get Started: desk
-        new THREE.Vector3(0, 2.4, -38.6),     // 5 About
-        new THREE.Vector3(0, 2.5, -39.0)
+        new THREE.Vector3(1.0, 0.1, -1.4),    // 3.5 the PlateRelay HQ signboard, shown last
+        new THREE.Vector3(0.0, 9.0, 16.0),    // 4 Get started: aerial village view
+        new THREE.Vector3(-1.0, 10.5, 18.5),  // 5 About
+        new THREE.Vector3(-1.0, 10.7, 18.9)
       ], false, 'centripetal');
       // (8 keys: 0..5 plus 3.5 and the end key)
       const lookAtCurve = new THREE.CatmullRomCurve3([
@@ -2661,13 +2727,13 @@
         new THREE.Vector3(-5.6, -1.6, -1.4),
         new THREE.Vector3(1.8, -2.0, -3.0),
         new THREE.Vector3(4.3, -1.1, -2.2),
-        new THREE.Vector3(0, -2.6, -24),
-        new THREE.Vector3(0, -1.4, -48),
-        new THREE.Vector3(0, -1.5, -48.6),
-        new THREE.Vector3(0, -1.5, -48.8)
+        new THREE.Vector3(-1.9, -1.45, -7.0),
+        new THREE.Vector3(0.0, -2.4, -4.5),
+        new THREE.Vector3(0.0, -2.4, -5.0),
+        new THREE.Vector3(0.0, -2.4, -5.1)
       ], false, 'centripetal');
       // Journey position of each key; the camera hits every key exactly at its chapter.
-      const KEY_J = [0, 1, 2, 3, 3.5, 4, 5, 5.6];
+      const KEY_J = [0, 1, 2, 3, 3.44, 4, 5, 5.6];
       function keyParam(j) {
         let i = 0;
         while (i < KEY_J.length - 2 && j > KEY_J[i + 1]) i++;
@@ -2791,6 +2857,7 @@
         return THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(t / aspect)), 24, 52);
       }
       const projTop = [], projBot = [];
+      const frameState = { zoom: null, shift: 0 };
       function frameHero(j) {
         const W = window.innerWidth, H = window.innerHeight;
         camera.fov = baseFov(W / H);
@@ -2830,8 +2897,12 @@
         }
         if (!isFinite(shift)) shift = 0;
         debug.framing = { zoom: +zoom.toFixed(3), shift: Math.round(shift) };
-        camera.zoom = 1 + (zoom - 1) * b;
-        camera.setViewOffset(W, H, 0, -shift * b, W, H);
+        // The solver works in steps; ease towards its answer so the hero never jitters while scrolling.
+        if (frameState.zoom == null) { frameState.zoom = zoom; frameState.shift = shift; }
+        frameState.zoom += (zoom - frameState.zoom) * 0.18;
+        frameState.shift += (shift - frameState.shift) * 0.18;
+        camera.zoom = 1 + (frameState.zoom - 1) * b;
+        camera.setViewOffset(W, H, 0, -frameState.shift * b, W, H);
         camera.updateProjectionMatrix();
       }
 
@@ -2891,6 +2962,7 @@
       const camSmooth = new THREE.Vector3(), lookSmooth = new THREE.Vector3(), followPos = new THREE.Vector3(), followLook = new THREE.Vector3();
       const FOLLOW_OFFSET = new THREE.Vector3(-1.0, 4.8, 8.2), FOLLOW_LOOK = new THREE.Vector3(0, 0.25, -0.6);
       let camInit = false, vanInit = false;
+      const closePos = new THREE.Vector3(), closeLook = new THREE.Vector3();
       const tmpColor = new THREE.Color(), fogTarget = new THREE.Color();
       let lastShadowJ = -1;
       measureHero();
@@ -2908,7 +2980,7 @@
         let dyaw = vanYawTarget - vanRoot.rotation.y;
         dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
         vanRoot.rotation.y += dyaw * kv;
-        const follow = smoother(1.55, 1.9, j) * (1 - smoother(3.25, 3.5, j));
+        const follow = smoother(1.55, 1.9, j) * (1 - smoother(3.2, 3.4, j));
         if (follow > 0) {
           followPos.copy(vanRoot.position).add(FOLLOW_OFFSET);
           followLook.copy(vanRoot.position).add(FOLLOW_LOOK).addScaledVector(vTan, 1.4);
@@ -2919,6 +2991,13 @@
           followPos.z += 1.0 * impactShift;
           camPos.lerp(followPos, follow);
           lookPos.lerp(followLook, follow);
+        }
+        const zoomIn = smoother(1.88, 1.98, j) * (1 - smoother(2.26, 2.36, j));
+        if (zoomIn > 0) {
+          closePos.set(wsx - 1.9, wasteY + 1.5, wsz + 3.5);
+          closeLook.set(wsx - 0.35, wasteY + 0.38, wsz);
+          camPos.lerp(closePos, zoomIn);
+          lookPos.lerp(closeLook, zoomIn);
         }
         const kc = 1 - Math.exp(-5 * dt);
         if (!camInit) { camSmooth.copy(camPos); lookSmooth.copy(lookPos); camInit = true; }
@@ -2936,18 +3015,16 @@
         frameHero(j);
 
         // Background, haze and light by chapter
-        if (j < 1.3) tmpColor.copy(bgStops[0]).lerp(bgStops[1], smoothstep(0.6, 1.3, j));
-        else if (j < 3.2) tmpColor.copy(bgStops[1]).lerp(bgStops[2], smoothstep(1.3, 2.2, j));
-        else tmpColor.copy(bgStops[2]).lerp(bgStops[3], smoothstep(3.2, 4.0, j));
+        tmpColor.copy(bgStops[0]).lerp(bgStops[1], smoothstep(0.6, 1.3, j));
         if (dofEnabled) invertTM(tmpColor, fogTarget); else fogTarget.copy(tmpColor);
         scene.background.copy(fogTarget);
         scene.fog.color.copy(fogTarget);
-        const night = smoothstep(1.3, 2.2, j);
+        const night = 0;  // daytime only: sun, sky light and haze stay constant
         scene.fog.density = on(13) ? 0.0085 + night * 0.02 : 0.003;
         sun.intensity = (on(6) ? 4.0 : 2.4) * (1 - 0.7 * night);
         hemi.intensity = (on(7) ? 0.42 : 0.7) * (1 - 0.5 * night);
         if (on(7)) scene.environmentIntensity = 0.5 * (1 - 0.6 * night);
-        warmLamp.intensity = smoothstep(3.3, 4.2, j) * 9;
+        warmLamp.intensity = 0;
 
         // Sun shadow frustum follows the view (snapped to avoid shimmer)
         shadowTarget.copy(lookPos);
@@ -2957,12 +3034,16 @@
         sun.position.copy(shadowTarget).addScaledVector(sunDir, 35);
 
         windUniforms.uTime.value = time;
+        {
+          const cx = ((time * 1.4) % 72) - 36;
+          movingCar.position.set(cx, groundY(cx, ROAD_Z - 0.55), ROAD_Z - 0.55);
+        }
         windUniforms.uSunDirView.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);
         if (j > 1.0) pondUniforms.uTime.value = time;
 
         // The lake only appears on the way to the desk, never between How It Works and Impact.
-        pondMesh.visible = j > 3.3 && j < 4.4;
-        deskGroup.visible = j > 3.3;
+        pondMesh.visible = false;  // the dark lake and desk are no longer part of the story
+        deskGroup.visible = false;
 
         const fly = smoothstep(3.4, 4.1, j);
         crate1.position.y = (1 - fly) * 3.5;
