@@ -347,13 +347,15 @@
   // ---- Routing & Navigation ---------------------------------------------
   function parseLocation() {
     const path = window.location.pathname.replace(/\/+$/, "") || "/app";
+    // The dashboard starts with food: /app is the food list; the map lives at /map.
+    if (path === "/map") return { view: "home", batchId: null };
     const matchBatch = path.match(/^\/batches\/(\d+)$/);
     if (matchBatch) return { view: "batchDetail", batchId: Number(matchBatch[1]) };
     if (path === "/batches") return { view: "batches", batchId: null };
     if (path === "/donor") return { view: "donor", batchId: null };
     if (path === "/receiver") return { view: "receiver", batchId: null };
     if (path === "/audit") return { view: "audit", batchId: null };
-    return { view: "home", batchId: null };
+    return { view: "batches", batchId: null };
   }
 
   function applyQueryFromUrl() {
@@ -395,8 +397,8 @@
     });
 
     const titles = {
-      home: "Plate Relay — Map Hub (HLT-WM-06)",
-      batches: "Surplus Batches — Plate Relay",
+      home: "Map — Plate Relay",
+      batches: "Food available now — Plate Relay",
       batchDetail: `Batch #PR-${String(currentRoute.batchId || "").padStart(3, "0")} Inspector — Plate Relay`,
       donor: "Donor Portal — Plate Relay",
       receiver: "Receiver Portal — Plate Relay",
@@ -407,6 +409,8 @@
     if (currentRoute.view === "home" && window.PlateRelayMap) {
       window.PlateRelayMap.ensureRunning();
       renderHomeHud();
+      const focus = focusListingFromUrl();
+      if (focus && focus.zone) window.PlateRelayMap.focusZone(focus.zone);
     } else if (currentRoute.view === "batchDetail") {
       await loadBatchInspector(currentRoute.batchId);
     } else if (currentRoute.view === "batches") {
@@ -597,6 +601,29 @@
     const dot = currentUser.blocked ? "crimson" : currentUser.approved ? "green" : "amber";
     badge.innerHTML = `<span class="sig-dot ${dot}"></span>${escapeHtml(humanize(currentUser.role))} · ${st}`;
     badge.className = `status-badge ${currentUser.approved && !currentUser.blocked ? "active-green" : ""}`;
+    applyRoleNav();
+  }
+
+  // Navigation shows each role only the pages it can use (the server enforces the same rules).
+  function applyRoleNav() {
+    const role = currentUser?.role || null;
+    const allowed = {
+      home: true,
+      batches: true,
+      donor: ["canteen", "admin"].includes(role),
+      receiver: ["agency", "individual", "admin"].includes(role),
+      audit: ["canteen", "agency", "admin"].includes(role),
+    };
+    document.querySelectorAll(".pr-nav-pills [data-nav]").forEach((a) => {
+      a.classList.toggle("hidden", allowed[a.dataset.nav] === false);
+    });
+    document.querySelectorAll('#batchesView .page-head a[href="/donor"]').forEach((a) => a.classList.toggle("hidden", !allowed.donor));
+  }
+
+  function canClaimBatch(l) {
+    if (!currentUser || currentUser.blocked) return false;
+    if (currentUser.role === "agency") return true;
+    return currentUser.role === "individual" && currentUser.approved && Boolean(l.individual_claim_eligible);
   }
 
   function switchDemoUserByRole(role) {
@@ -992,7 +1019,8 @@
       ).join("");
     }
 
-    const nextBatch = open[0] || claimed[0] || pool[0];
+    const focused = focusListingFromUrl();
+    const nextBatch = focused || open[0] || claimed[0] || pool[0];
     const heroCode = document.getElementById("heroBatchCode");
     const heroBadge = document.getElementById("heroUrgencyBadge");
     const heroBody = document.getElementById("heroBatchContent");
@@ -1031,10 +1059,16 @@
           <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
           <div class="kv-list">
             ${kvRow("Qty", `<span class="tabular-nums">${escapeHtml(nextBatch.quantity)}</span>`)}
+            ${kvRow("Serves", escapeHtml(servesText(nextBatch)))}
             ${kvRow("Window", `<span class="countdown ${cd.urgent ? "urgent" : ""}" data-deadline="${escapeHtml(nextBatch.pickup_deadline)}">${nextBatch.status === "collected" ? "Picked Up" : cd.text}</span>`)}
+            ${kvRow("Deadline", `<span class="tabular-nums">${fmtDate(nextBatch.pickup_deadline)}</span>`)}
             ${kvRow("Donor", escapeHtml(nextBatch.canteen_name))}
             ${kvRow("Zone", escapeHtml(zoneLabel(nextBatch.zone, nextBatch.region)))}
+            ${kvRow("Location", escapeHtml(nextBatch.location))}
+            ${kvRow("Status", escapeHtml(humanize(nextBatch.status)))}
+            ${kvRow("Allergens", nextBatch.allergens?.length ? escapeHtml(nextBatch.allergens.join(", ")) : "None")}
           </div>
+          <div class="next-step"><strong>Next:</strong> ${escapeHtml(nextStepText(nextBatch))}</div>
           <div class="badge-row">${renderListingBadges(nextBatch)}</div>
           <div class="hud-card-actions">
             <a href="/batches/${nextBatch.id}" data-route-link class="btn primary btn-sm" data-tip="Inspect locks & recovery">Inspect</a>
@@ -1109,7 +1143,48 @@
       .join("");
   }
 
+  // ---- Food list helpers ----------------------------------------------
+  // "Serves" only uses stored data: a number of plates/meals/portions in the quantity, else "plates".
+  function servesText(l) {
+    const m = String(l.quantity || "").match(/(\d+)\s*(plates?|meals?|portions?|servings?|boxes?|packets?)/i);
+    if (m) return `About ${m[1]} ${/box|packet/i.test(m[2]) ? m[2].toLowerCase() : "plates"}`;
+    return "Plates (see quantity)";
+  }
+
+  function nextStepText(l) {
+    const role = currentUser?.role;
+    if (!currentUser) return "Sign in to claim, post or request food.";
+    if (l.status !== "available") return l.status === "claimed" ? "Claimed: waiting for pickup with the receiver's code." : `This batch is ${humanize(l.status).toLowerCase()}.`;
+    if (role === "agency") return currentUser.approved ? "Claim it before the deadline, then collect with your 4-digit pickup code." : "Your account needs admin approval before you can claim.";
+    if (role === "canteen") return currentUser.id === l.canteen_id ? "Your listing: confirm the pickup with the receiver's code." : "Another donor's listing.";
+    if (role === "individual") return l.individual_claim_eligible && currentUser.approved
+      ? "You may claim this small batch (10 plates or fewer), or offer to help."
+      : "Offer to help, or post a food request on the Receiver page.";
+    if (role === "admin") return "Watch the deadline; flag the batch if it is unsafe.";
+    return "Browse only.";
+  }
+
+  function renderRoleHint() {
+    const el = document.getElementById("roleHint");
+    if (!el) return;
+    const role = currentUser?.role;
+    el.textContent = !currentUser ? "Browse food available now. Sign in to claim, post or request food."
+      : role === "canteen" ? "Donor: post surplus on the Donor page, then confirm each pickup with the receiver's code."
+      : role === "agency" ? "Receiver organisation: claim a batch before its deadline and collect it with your pickup code."
+      : role === "individual" ? "Individual: browse food, post a food request or offer to help."
+      : role === "admin" ? "Admin: approve accounts and profiles, and watch urgent or flagged batches."
+      : "";
+  }
+
+  function focusListingFromUrl() {
+    const id = Number(new URLSearchParams(window.location.search).get("listing"));
+    if (!id) return null;
+    const pool = window._hubBatches || allBatches || [];
+    return pool.find((b) => b.id === id) || null;
+  }
+
   function renderBatchesBoard() {
+    renderRoleHint();
     const grid = document.getElementById("listingsGrid");
     if (!grid) return;
 
@@ -1170,18 +1245,23 @@
             ${l.window_caution ? `<div class="window-caution-box">${escapeHtml(l.window_caution)}</div>` : ""}
 
             <div class="kv-list">
+              ${kvRow("Quantity", `<span class="tabular-nums">${escapeHtml(l.quantity)}</span>`)}
+              ${kvRow("Serves", escapeHtml(servesText(l)))}
               ${kvRow("Donor", escapeHtml(l.canteen_name))}
               ${kvRow("Zone", escapeHtml(zoneLabel(l.zone, l.region)))}
+              ${kvRow("Status", escapeHtml(humanize(l.status)))}
               ${kvRow("Allergens", l.allergens?.length ? escapeHtml(l.allergens.join(", ")) : "None")}
               ${kvRow("Held", `<span class="tabular-nums">${heldText}</span>`)}
               ${kvRow("Location", escapeHtml(l.location))}
               ${kvRow("Deadline", `<span class="tabular-nums">${fmtDate(l.pickup_deadline)}</span>`)}
               ${l.latest_claim ? kvRow("Claimed By", `${escapeHtml(l.latest_claim.agency_name)}${l.my_pickup_code ? ` · <span class="pickup-code">${escapeHtml(l.my_pickup_code)}</span>` : ""}`) : ""}
             </div>
+            <div class="next-step"><strong>Next:</strong> ${escapeHtml(nextStepText(l))}</div>
 
             <div class="card-actions" style="margin-top:auto;padding-top:4px;">
-              ${isAgency && l.status === "available" ? `<button type="button" class="btn primary btn-sm" data-claim-btn="${l.id}" ${claimLocked ? "disabled" : ""} onclick="openClaimModal(${l.id}, null, ${l.lock_version || 1})" data-tip="Claim with acceptance checklist">${claimLocked ? "Locked" : "Claim"}</button>` : ""}
-              <a href="/batches/${l.id}" data-route-link class="icon-btn-sm" aria-label="Inspect Batch" data-tip="Inspect lock, recovery & audit">${UI_ICONS.inspect}</a>
+              ${canClaimBatch(l) && l.status === "available" ? `<button type="button" class="btn primary btn-sm" data-claim-btn="${l.id}" ${claimLocked ? "disabled" : ""} onclick="openClaimModal(${l.id}, null, ${l.lock_version || 1})" data-tip="Claim with acceptance checklist">${claimLocked ? "Locked" : "Claim"}</button>` : ""}
+              <a href="/map?listing=${l.id}" data-route-link class="btn secondary btn-sm" data-tip="Open the map focused on this batch">Inspect</a>
+              <a href="/batches/${l.id}" data-route-link class="icon-btn-sm" aria-label="Full record" data-tip="Full record: lock, recovery & audit">${UI_ICONS.inspect}</a>
               ${canRace ? `<button type="button" class="icon-btn-sm" aria-label="Simulate Race" data-tip="Simulate 2-Agency Atomic Race" onclick="simulateCompetingRace(${l.id})">${UI_ICONS.race}</button>` : ""}
               ${canFlag ? `<button type="button" class="icon-btn-sm" aria-label="Flag Unsafe" data-tip="Flag & remove unsafe/spoiled batch" onclick="openFlagUnsafeModal(${l.id})">${UI_ICONS.flag}</button>` : ""}
             </div>
@@ -1314,7 +1394,7 @@
 
           <section class="card">
             <div class="card-top"><h3>Role Actions</h3></div>
-            ${isAgency && batch.status === "available" && !claimLocked ? `
+            ${canClaimBatch(batch) && batch.status === "available" && !claimLocked ? `
               <div class="checklist-fieldset">
                 <legend>Acceptance Checklist</legend>
                 <label class="checkbox-line"><input type="checkbox" class="inspector-claim-check" /> Arrive before <span class="tabular-nums">${fmtDate(batch.pickup_deadline)}</span>.</label>
@@ -1324,7 +1404,7 @@
               <button type="button" id="inspectorClaimBtn" class="btn primary btn-lg" style="margin-top:10px;" disabled onclick="submitInspectorClaim(${batch.id}, ${batch.lock_version || 1})">Confirm Claim (v${batch.lock_version || 1})</button>
             ` : ""}
 
-            ${isAgency && batch.latest_claim?.agency_id === currentUser?.id && batch.latest_claim?.status === "active" ? `
+            ${["agency", "individual"].includes(currentUser?.role) && batch.latest_claim?.agency_id === currentUser?.id && batch.latest_claim?.status === "active" ? `
               <div class="card-actions">
                 <button type="button" class="btn secondary btn-sm" onclick="openReleaseModal(${batch.id})">Release Claim</button>
               </div>
@@ -2631,6 +2711,7 @@
               pickup_deadline: toIsoWithOffset(fd.get("pickup_deadline")),
               location: fd.get("location"),
               checklist_accepted: true,
+              allow_individual_claims: Boolean(document.getElementById("allowIndividualClaims")?.checked),
               ...(fd.get("pickup_start") ? { pickup_start: toIsoWithOffset(fd.get("pickup_start")) } : {}),
               ...(fd.get("expires_at") ? { expires_at: toIsoWithOffset(fd.get("expires_at")) } : {}),
               ...(selectedPhotoDataUrl && selectedPhotoLocation ? { photo: selectedPhotoDataUrl, photo_location: selectedPhotoLocation } : {}),

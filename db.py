@@ -111,6 +111,8 @@ def init_db(path):
         "photo_lng": "REAL",
         "photo_accuracy_m": "REAL",
         "photo_captured_at": "TEXT",
+        # Donor opt-in for individual claims. Additive, defaults to off for every existing listing.
+        "allow_individual_claims": "INTEGER NOT NULL DEFAULT 0",
     }
     for name, ddl in added.items():
         if name not in columns:

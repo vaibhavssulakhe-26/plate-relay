@@ -208,6 +208,17 @@ becomes `missed`) before every `/api/*` request. `cancelled` is reachable only
 from `available`. All actions below return `409` if the listing is in the wrong
 state, `404` if it does not exist.
 
+## Who can claim (server-enforced)
+- **Receiver organisations** (`agency`, approved, profile verified): any quantity.
+- **Individuals** (`individual`): only when (1) their account is approved, (2) the donor set
+  `allow_individual_claims: true` on the listing (default `false`), and (3) the listing's quantity
+  states **10 plates or fewer** (e.g. `"8 plates"`, `"10 meals"`; anything not stated in plates is
+  refused). They use the same acceptance checklist, single-claim lock and 4-digit pickup code, can
+  release their own claim, and see their claims in `GET /api/my/listings`. Otherwise `403`.
+- `POST /api/listings` accepts optional boolean `allow_individual_claims`; listing JSON includes
+  `allow_individual_claims` and `individual_claim_eligible`.
+- Donors (`canteen`) post and manage only their own listings; individuals never post (`403`).
+
 ## POST /api/listings/{id}/claim
 **Verified, unblocked agency only**: role `agency`, `approved`, not blocked, and its profile
 `status` is `verified`. Otherwise `403`.
