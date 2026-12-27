@@ -417,7 +417,6 @@ form input, form select { padding: 8px 10px; border: 1px solid var(--border); bo
 }
 .quick-reason-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 
-.badge.lock-ver { background: #e0e7ff; color: #3730a3; }
 .conflict-summary-box {
   background: #fef2f2;
   color: #7f1d1d;

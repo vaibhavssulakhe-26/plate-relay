@@ -1,3 +1,14 @@
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// Display format for every date in the UI, e.g. "27 Dec, 2:28 PM" (viewer's local time).
+function fmtDate(value) {
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  const h = d.getHours();
+  const mins = String(d.getMinutes()).padStart(2, "0");
+  return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}, ${h % 12 || 12}:${mins} ${h < 12 ? "AM" : "PM"}`;
+}
+
 let users = [];
 let currentUser = null;
 let listings = [];
@@ -165,7 +176,7 @@ function applyClockState(state) {
 function renderSimClockReadout() {
   if (!simClockReadout) return;
   const d = getAppNowDate();
-  simClockReadout.textContent = `${d.toLocaleString()} (${d.toISOString().replace(".000Z", "Z")})`;
+  simClockReadout.textContent = fmtDate(d);
 }
 
 function renderSimClockBar() {
@@ -212,7 +223,6 @@ function renderListingBadges(l) {
   if (l.is_sample) {
     badges.push(`<span class="badge sample-tag">SAMPLE / MOCK DATA</span>`);
   }
-  badges.push(`<span class="badge lock-ver" title="Optimistic lock version">Lock v${l.lock_version || 1}</span>`);
   if (l.flagged_unsafe) {
     badges.push(`<span class="badge unsafe-flagged" title="${escapeHtml(l.unsafe_reason || "")}">Removed: Unsafe / Spoiled</span>`);
   }
@@ -431,9 +441,9 @@ function renderListings() {
             <span><strong>Category:</strong> ${escapeHtml(l.category || "cooked")} · <strong>Held since prep:</strong> ${heldText}</span>
             <span><strong>Location:</strong> ${escapeHtml(l.location)}</span>
             <span><strong>Allergens:</strong> ${allergens}</span>
-            ${l.pickup_start ? `<span><strong>Pickup starts:</strong> ${new Date(l.pickup_start).toLocaleString()}</span>` : ""}
-            <span><strong>Deadline:</strong> ${new Date(l.pickup_deadline).toLocaleString()}</span>
-            ${l.expires_at ? `<span><strong>Hard expiry:</strong> ${new Date(l.expires_at).toLocaleString()}</span>` : ""}
+            ${l.pickup_start ? `<span><strong>Pickup starts:</strong> ${fmtDate(l.pickup_start)}</span>` : ""}
+            <span><strong>Deadline:</strong> ${fmtDate(l.pickup_deadline)}</span>
+            ${l.expires_at && new Date(l.expires_at).getTime() !== new Date(l.pickup_deadline).getTime() ? `<span><strong>Hard expiry:</strong> ${fmtDate(l.expires_at)}</span>` : ""}
           </div>
 
           <div class="countdown ${cd.urgent ? "urgent" : ""}" data-deadline="${escapeHtml(l.pickup_deadline)}">
@@ -510,8 +520,7 @@ function showClaimConflictModal(message, conflict, alternatives) {
             <div>
               <strong>#${alt.id} ${escapeHtml(alt.food_name)}</strong>
               ${alt.same_zone ? `<span class="badge">Same Zone</span>` : alt.same_region ? `<span class="badge">Same Region</span>` : ""}
-              <span class="badge lock-ver">v${alt.lock_version || 1}</span>
-              <div class="muted">${escapeHtml(alt.canteen_name)} · ${escapeHtml(alt.quantity)} · ${escapeHtml(alt.location)} · deadline ${new Date(alt.pickup_deadline).toLocaleString()}</div>
+              <div class="muted">${escapeHtml(alt.canteen_name)} · ${escapeHtml(alt.quantity)} · ${escapeHtml(alt.location)} · deadline ${fmtDate(alt.pickup_deadline)}</div>
             </div>
             <div class="card-actions">
               ${isAgency ? `<button type="button" class="btn primary btn-sm" onclick="claimAlternativeFromConflict(${alt.id}, this.closest('.alternative-card').querySelector('strong').textContent, ${alt.lock_version || 1})">Claim Alternative</button>` : ""}
@@ -789,7 +798,7 @@ async function loadHistory() {
               <strong>Listing #${ev.listing_id ?? "—"}</strong>
               ${ev.detail ? `<span class="muted">· ${escapeHtml(ev.detail)}</span>` : ""}
             </div>
-            <div class="muted">Actor #${ev.actor_id ?? "system"} · ${new Date(ev.created_at).toLocaleString()}</div>
+            <div class="muted">Actor #${ev.actor_id ?? "system"} · ${fmtDate(ev.created_at)}</div>
           </div>`
           )
           .join("")
@@ -994,7 +1003,7 @@ function renderMyListings(rows) {
       <div>
         <strong>${escapeHtml(row.food_name)}</strong>
         <div class="muted">${escapeHtml(row.canteen_name)} · ${escapeHtml(row.quantity)} · ${escapeHtml(row.diet)} · allergens: ${allergens}</div>
-        <div class="muted">${escapeHtml(row.location)} · deadline ${new Date(row.pickup_deadline).toLocaleString()}</div>
+        <div class="muted">${escapeHtml(row.location)} · deadline ${fmtDate(row.pickup_deadline)}</div>
       </div>
       <div class="card-actions">
         ${extraBadges}
@@ -1248,7 +1257,7 @@ async function loadAuditTrail() {
                   </div>
                 </div>
                 <div style="text-align: right;">
-                  <div class="muted">${new Date(ev.created_at).toLocaleString()}</div>
+                  <div class="muted">${fmtDate(ev.created_at)}</div>
                   <span class="hash-chip" title="${escapeHtml(ev.entry_hash || "")}">${escapeHtml(shortHash)}</span>
                 </div>
               </div>
@@ -1279,7 +1288,7 @@ async function loadReceipts() {
             ${r.is_sample ? `<span class="badge sample-tag">SAMPLE / MOCK DATA</span>` : ""}
             <div class="muted">
               Donor: ${escapeHtml(r.donor.label)} → Receiver: ${escapeHtml(r.receiver.label)} ·
-              Quantity: ${escapeHtml(r.batch.quantity)} · Collected: ${new Date(r.handover.collected_at || r.generated_at).toLocaleString()}
+              Quantity: ${escapeHtml(r.batch.quantity)} · Collected: ${fmtDate(r.handover.collected_at || r.generated_at)}
             </div>
             <div class="muted">Checklist confirmed: ${r.safety_checklist.checklist_accepted ? "Yes (donor self-checklist; not food-safety certification)" : "No"}</div>
           </div>
@@ -1343,7 +1352,7 @@ window.openReceiptModal = async (listingId) => {
     activeReceiptListingId = listingId;
     activeReceiptData = receipt;
 
-    receiptModalMeta.textContent = `${receipt.receipt_id} · Generated ${new Date(receipt.generated_at).toLocaleString()}${receipt.simulation_mode ? " (Simulated Clock)" : ""}`;
+    receiptModalMeta.textContent = `${receipt.receipt_id} · Generated ${fmtDate(receipt.generated_at)}${receipt.simulation_mode ? " (Simulated Clock)" : ""}`;
     receiptModalBadges.innerHTML = [
       `<span class="badge">${escapeHtml(receipt.handover.status)}</span>`,
       receipt.is_sample ? `<span class="badge sample-tag">SAMPLE / MOCK DATA</span>` : "",
@@ -1373,10 +1382,10 @@ window.openReceiptModal = async (listingId) => {
         <h4>Handover &amp; Timestamps</h4>
         <div><strong>Handover Code:</strong> <span class="pickup-code">${escapeHtml(receipt.handover.handover_code)}</span></div>
         <div><strong>Claim ID:</strong> #${receipt.handover.claim_id}</div>
-        <div><strong>Prepared at:</strong> ${new Date(b.prepared_at).toLocaleString()}</div>
-        <div><strong>Claimed at:</strong> ${new Date(receipt.handover.claimed_at).toLocaleString()}</div>
-        <div><strong>Picked up at:</strong> ${receipt.handover.collected_at ? new Date(receipt.handover.collected_at).toLocaleString() : "Recorded"}</div>
-        <div><strong>Window end / Expiry:</strong> ${new Date(b.pickup_deadline).toLocaleString()}</div>
+        <div><strong>Prepared at:</strong> ${fmtDate(b.prepared_at)}</div>
+        <div><strong>Claimed at:</strong> ${fmtDate(receipt.handover.claimed_at)}</div>
+        <div><strong>Picked up at:</strong> ${receipt.handover.collected_at ? fmtDate(receipt.handover.collected_at) : "Recorded"}</div>
+        <div><strong>Window end / Expiry:</strong> ${fmtDate(b.pickup_deadline)}</div>
       </div>
     `;
     if (receiptTextPreview) {
@@ -1479,7 +1488,7 @@ async function loadRecovery() {
                 <div class="card-actions">${bufferBadge}</div>
                 <div class="meta">
                   <span><strong>No-show agency:</strong> ${escapeHtml(item.missed_claim.agency_name)} (${escapeHtml(item.missed_claim.reason || "No-show past pickup_window_end")})</span>
-                  <span><strong>Window ended:</strong> ${new Date(item.pickup_deadline).toLocaleString()} · <strong>Hard expiry:</strong> ${new Date(item.expires_at).toLocaleString()}</span>
+                  <span><strong>Window ended:</strong> ${fmtDate(item.pickup_deadline)} · <strong>Hard expiry:</strong> ${fmtDate(item.expires_at)}</span>
                 </div>
                 <div class="recovery-actions-row">
                   <input type="text" class="recovery-reason-input" id="recReason-${item.listing_id}" value="${escapeHtml(defaultReason)}" placeholder="Recovery reason / notes" />
@@ -1672,7 +1681,7 @@ async function loadDemands() {
           <strong>${escapeHtml(d.agency_name)} — ${d.quantity} ${escapeHtml(d.unit)} (${escapeHtml(d.diet)})</strong>
           <span class="muted">${escapeHtml(d.zone)} · ${escapeHtml(d.region)} (mock)</span>
         </div>
-        <div class="muted" style="margin-top:4px;">Needed by: ${new Date(d.needed_by).toLocaleString()}</div>
+        <div class="muted" style="margin-top:4px;">Needed by: ${fmtDate(d.needed_by)}</div>
         ${typeof currentUser !== "undefined" && currentUser?.role === "agency" && d.agency_id === currentUser.id
           ? `<button class="btn secondary" style="margin-top:8px;" onclick="closeDemand(${d.id})">Close</button>`
           : ""}
