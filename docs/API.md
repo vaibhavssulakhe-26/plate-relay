@@ -473,3 +473,16 @@ transition to Feature 9's audit log.
 Requires `X-User-Id`. Runs expiry scan against the active clock and returns role-scoped
 urgency thresholds, counts (`urgent`, `upcoming`, `flagged_unsafe`, `expired`),
 `urgent_batches`, and `flagged_batches`.
+
+### GET /api/batches
+Read-only batch board endpoint powering `/batches` and `/` map pin counts. Supports
+optional `?status=all|available|claimed|collected|expired|removed|recovery`, `?zone=&scope=`,
+`?category=cooked|uncooked`, and `?diet=veg|non-veg`. Never exposes private registration
+numbers or handover pickup codes (only returns `my_pickup_code` when `X-User-Id` is the
+agency owning an active/collected claim).
+
+### GET /api/listings/{id}
+Read-only batch inspector endpoint powering `/batches/{id}`. Runs expiry enforcement first,
+returns `404` if missing, and attaches `audit_status`, non-secret `latest_claim` summary,
+recovery buffer eligibility (`recovery`, `recovery_needed`), and `my_pickup_code` (strictly
+when `X-User-Id` belongs to the claiming agency).

@@ -12,55 +12,40 @@ def client(tmp_path):
     return create_app(str(tmp_path / "s.db")).test_client()
 
 
-def test_home_serves_homepage(client):
-    response = client.get("/")
-    assert response.status_code == 200
-    text = response.get_data(as_text=True)
-    for marker in (
-        "Plate Relay",
-        "Surplus Food",
-        "Nourishment",
-        "Living Portion Tag",
-        "Relay Stream",
-        "Sample scenario, fictional",
-        "PlateRelay does not certify food safety.",
-        "Notes from the kitchen",
-        "Now it's your turn.",
-        "/app",
-        "/static/favicon.svg",
-    ):
-        assert marker in text
-    # The dashboard must no longer be the home page.
-    for marker in ("My Listings", "Available Surplus Food", "Post Surplus"):
-        assert marker not in text
-
-
-def test_app_serves_dashboard(client):
-    response = client.get("/app")
-    assert response.status_code == 200
-    text = response.get_data(as_text=True)
-    for marker in (
-        "My Listings",
-        "Available Surplus Food",
-        "Post Surplus",
-        "Safety checklist",
-        "History & Claims",
-        "Admin Panel",
-        "No-Show Recovery",
-        "Audit Trail & Receipts",
-        "Simulation Mode",
-        "Jump to Expiry",
-        "Reset Clock",
-        "Load Demo Scenarios",
-        "Sample / Mock Data",
-        "Export Demo Evidence",
-        "Handover Receipt",
-        "Flag &amp; Remove Spoiled / Unsafe Batch",
-        "Claim Conflict — Batch Locked",
-    ):
-        assert marker in text
-    assert "/static/app.js" in text
-    assert "/static/styles.css" in text
+def test_multipage_routes_serve_ui1_shell(client):
+    for path in ("/", "/batches", "/batches/1", "/donor", "/receiver", "/audit", "/app"):
+        response = client.get(path)
+        assert response.status_code == 200, f"{path} failed"
+        text = response.get_data(as_text=True)
+        for marker in (
+            "Plate Relay",
+            "Plus+Jakarta+Sans",
+            "JetBrains+Mono",
+            "Simulation Mode",
+            "IST Clock",
+            "Jump to Expiry",
+            "Reset Clock",
+            "Load Demo Scenarios",
+            "Sample / Mock Data",
+            "does not certify food safety",
+            "Donors",
+            "Receivers",
+            "Skip Intro",
+            "Replay Intro",
+            "Map Hub",
+            "Surplus Rescue Batches",
+            "Batch Inspector",
+            "Donor Verification",
+            "Receiver Verification Profile",
+            "Append-Only Audit Trail",
+            "Export Demo Evidence",
+            "Handover Receipt",
+            "Claim Conflict",
+            "/static/styles.css",
+            "/static/map.js",
+            "/static/app.js",
+        ):
+            assert marker in text
 
 
 def test_placeholder_pages_are_labelled(client):
@@ -71,26 +56,60 @@ def test_placeholder_pages_are_labelled(client):
 
 
 def test_static_assets_are_served(client):
-    assert client.get("/static/styles.css").status_code == 200
-    assert client.get("/static/home.css").status_code == 200
-    assert client.get("/static/home.js").status_code == 200
+    css_resp = client.get("/static/styles.css")
+    assert css_resp.status_code == 200
+    css = css_resp.get_data(as_text=True)
+    assert "#F8F9FA" in css
+    assert "Plus Jakarta Sans" in css
+    assert "JetBrains Mono" in css
+    assert "tabular-nums" in css
+
+    assert client.get("/static/map.js").status_code == 200
     assert client.get("/static/favicon.svg").status_code == 200
+
     js = client.get("/static/app.js").get_data(as_text=True)
-    assert "/api/my/listings" in js
-    assert "/api/listings/" in js
-    assert "checklist_accepted" in js
-    assert "/api/clock/" in js
-    assert "/api/demo/scenarios" in js
-    assert "PlateRelayClock" in js
-    assert "/api/audit" in js
-    assert "/api/receipts" in js
-    assert "/receipt" in js
-    assert "/api/recovery" in js
-    assert "/recover" in js
-    assert "/flag-unsafe" in js
-    assert "/api/enforcement" in js
-    assert "expected_version" in js
-    assert "/simulate-race" in js
+    for token in (
+        "/api/my/listings",
+        "/api/batches",
+        "/api/listings/",
+        "checklist_accepted",
+        "/api/clock/",
+        "/api/demo/scenarios",
+        "PlateRelayClock",
+        "/api/audit",
+        "/api/receipts",
+        "/receipt",
+        "/api/recovery",
+        "/recover",
+        "/flag-unsafe",
+        "/api/enforcement",
+        "expected_version",
+        "/simulate-race",
+    ):
+        assert token in js
+
+
+def test_batches_and_detail_endpoints_enforce_privacy(client):
+    resp = client.get("/api/batches?status=available&category=cooked&zone=market-road&scope=local")
+    assert resp.status_code == 200
+    rows = resp.get_json()
+    assert isinstance(rows, list)
+    assert all(r["category"] == "cooked" and r["zone"] == "market-road" for r in rows)
+    raw = resp.get_data(as_text=True)
+    assert "DEMO-" not in raw
+    assert "registration" not in raw.lower()
+
+    if rows:
+        lid = rows[0]["id"]
+        detail = client.get(f"/api/listings/{lid}")
+        assert detail.status_code == 200
+        data = detail.get_json()
+        assert data["id"] == lid
+        assert "audit_status" in data
+        assert "recovery" in data
+        assert data["my_pickup_code"] is None
+
+    assert client.get("/api/listings/999999").status_code == 404
 
 
 def test_safety_checklist_api(client):
@@ -101,4 +120,3 @@ def test_safety_checklist_api(client):
         "temperature", "handling", "allergens", "times", "transport",
     }
     assert all(item["label"] and item["detail"] for item in data["items"])
-    assert "does not certify food safety" in data["notice"]

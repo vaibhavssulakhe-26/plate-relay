@@ -31,28 +31,19 @@ and `/api/notice` states that the app does not certify food safety.
 Demo role switching uses the `X-User-Id` header. **This is not real
 authentication.**
 
-## Frontend
+## Frontend (Multi-Page Architecture)
 
-Open `/` (served by the same Flask app) for the public homepage:
+Served directly from the Flask app (`static/index.html`, `static/styles.css`, `static/map.js`, `static/app.js`) with synchronized client state and HTML5 History routing across all views (plus `/app` compatibility alias):
 
-- **Homepage** — hero, a self-contained CSS-3D cloche scene, live impact cards,
-  how-it-works preview, safety notice and calls to action. The dashboard is at `/app`.
-  Live counts come from `/api/users` and `/api/stats`; cards without a matching
-  measurement are labelled `Demo figure`.
+- **`/` — Intro Map Hub**: Skippable 1.75s globe-to-flat-2D locality transition (`Skip Intro` / `Replay Intro`), lightweight Canvas 2D rendering across synthetic campus sectors, interactive Donor/Receiver pins with `Donors | Receivers | Both` segmented filter, and floating urgency summary cards.
+- **`/batches` — Surplus Rescue Board**: Multi-facet filterable board (cooked/uncooked category, veg/non-veg diet, locality zone + wider region toggle, open receiver demand tag matching, status, `"Safety not verified"` badges, claim conflict modals with alternatives).
+- **`/batches/<id>` — Batch Inspector**: Deep-link batch inspection, atomic lock version (`lock_version`) & concurrent race simulator, inline pre-pickup acceptance checklist, donor handover/flag-unsafe controls, missed-pickup recovery buffer checks, and per-batch audit timeline.
+- **`/donor` — Donor Portal**: Persistent donor verification profile (no per-listing document re-upload), time-windowed surplus composer with `< 200 KB` optional image compression and required 5-item checklist, donor handovers, no-show recovery queue, and admin governance queue.
+- **`/receiver` — Receiver Portal**: Persistent NGO verification profile, receiver demand tag broadcaster, active claims with private 4-digit handover codes, claim release controls, and receipt links.
+- **`/audit` — Audit Trail & Handover Receipts**: Filterable append-only state transition timeline with SHA-256 chain integrity verification and printable/JSON/TXT handover receipt exports.
+- **Sticky Simulation Mode Dock**: Shared IST (`Asia/Kolkata`, `tabular-nums`) clock readout synchronized across all routes (`+15m`, `+1h`, `Jump to Expiry`, `Reset Clock`, and `[SAMPLE]` demo scenario loader).
 
-The dashboard at `/app` keeps the original functionality:
-
-- **My listings** — role-scoped: canteens see all their listings with the agency that
-  claimed or collected them; agencies see their claims with their own pickup code;
-  admins see everything.
-- **Available food** — live listings with a countdown and a Claim button for agencies
-  (claims go through the same API).
-- **Post a listing** — canteen form with a required 5-item safety checklist; every box
-  must be ticked before posting.
-- **Safety checklist** — the canonical items and the no-certification notice.
-
-Sample data: a fresh DB gets 3 listings across the two approved canteens (set
-`PLATERELAY_SAMPLES=0` to skip). See [docs/SAFETY_CHECKLIST.md](docs/SAFETY_CHECKLIST.md).
+Sample data: a fresh DB gets 3 listings across the two approved canteens (set `PLATERELAY_SAMPLES=0` to skip). See [docs/SAFETY_CHECKLIST.md](docs/SAFETY_CHECKLIST.md).
 
 ## Run
 ```
@@ -66,9 +57,9 @@ python3 -m venv .venv
 .venv/bin/python -m pytest               # tests
 ```
 
-Open http://127.0.0.1:8000/ (gunicorn) or http://127.0.0.1:5000/ (dev server) for the
-homepage, and append `/app` for the dashboard. Set `PLATERELAY_DB` to change the SQLite
-file (default `platerelay.db`).
+Open `http://127.0.0.1:8000/` (gunicorn) or `http://127.0.0.1:5000/` (dev server) for the
+Map Hub (`/`), or jump directly to `/batches`, `/donor`, `/receiver`, `/audit` (or `/app`).
+Set `PLATERELAY_DB` to change the SQLite file (default `platerelay.db`).
 API reference: [docs/API.md](docs/API.md). The frontend lives in `static/`.
 
 ## Pickup windows and photos
@@ -136,5 +127,13 @@ structured `conflict` state and nearest-zone `alternatives`, and both `claimed` 
 `claim_conflict` transitions are appended to the audit trail. Judges can also trigger a
 live concurrent race via `POST /api/listings/<id>/simulate-race` (**Simulate 2-Agency Race**).
 
-## AI assistance
-AI coding tools helped write code, tests and docs.
+## Known Limitations
+- **Demo Identity Switching (Not Production Auth)**: Uses an explicit `X-User-Id` role switcher for hackathon walkthroughs rather than password/OAuth sessions or role-scoped JWT tokens.
+- **Synthetic Localities & Map Projections**: Campus zones (`North`, `Central`, `South`) and map pin coordinates are mock demonstration sectors (`zones.py` / `static/map.js`), with no live GPS tracking or real street routing.
+- **Manual Partner Verification**: Organization profiles (`FSSAI` / `NGO registration`) are manually reviewed by a demo admin and are not validated against external government registries.
+- **No Food-Safety Certification**: Checklists and window warnings record self-reported donor/receiver attestations and operational deadlines only; PlateRelay does not inspect or certify food quality.
+- **Local Single-File SQLite Concurrency**: Designed for hackathon evaluation and moderate single-host traffic using SQLite transactions (`lock_version` + partial unique index), not geo-distributed multi-node queues.
+
+## AI Assistance & External Code Disclosure
+- **AI Coding Tools**: AI coding assistants were used to help draft, structure, and test backend modules (`clock.py`, `audit.py`, `recovery.py`, `rules.py`), API tests, documentation, and the synchronized multi-page `ui1` frontend (`static/index.html`, `static/styles.css`, `static/map.js`, `static/app.js`). All workflows, state transitions, and compliance constraints were reviewed against the hackathon test suite.
+- **External Fonts & Packages**: UI typography optionally loads `Plus Jakarta Sans` and `JetBrains Mono` from Google Fonts with local system fallbacks; backend runtime uses Python Flask, Gunicorn, and standard library `sqlite3` (see `requirements.txt`).

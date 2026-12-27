@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Plate Relay — Canteen Surplus Rescue (HLT-WM-06)</title>
+  <meta name="description" content="Plate Relay (PlateRelay · HLT-WM-06): Time-windowed canteen surplus rescue before closing with atomic claim locking, expiry enforcement, and append-only handover audit trails." />
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#mainContent">Skip to content</a>
+
+  <!-- Calm Non-Certification & Mock Data Compliance Strip -->
+  <div class="safety-banner" role="note">
+    <span class="safety-pill">HLT-WM-06</span>
+    <span>
+      <strong>Compliance Notice:</strong> Plate Relay coordinates pickup windows &amp; handovers only —
+      it <strong>does not certify food safety</strong>. Demo localities &amp; presets are clearly labeled
+      <span class="inline-sample-tag">Sample / Mock Data</span>.
+    </span>
+  </div>
+
+  <!-- Floating Frosted Header Pill Navigation -->
+  <header class="pr-header-wrap">
+    <div class="pr-header">
+      <a class="pr-brand" href="/" data-route-link>
+        <span class="pr-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 16h18" />
+            <path d="M5 16a7 7 0 0 1 14 0" />
+            <path d="M12 6v3" />
+            <path d="m15 11 3-2-3-2" />
+          </svg>
+        </span>
+        <span class="pr-brand-text">
+          <span class="pr-brand-name">Plate Relay</span>
+          <span class="pr-brand-sub">Surplus Logistics</span>
+        </span>
+      </a>
+
+      <nav class="pr-nav-pills" aria-label="Primary sections">
+        <a class="nav-pill active" href="/" data-route-link data-nav="home">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 0 0 18M12 3a14 14 0 0 1 0 18"/></svg>
+          <span>Map Hub</span>
+        </a>
+        <a class="nav-pill" href="/batches" data-route-link data-nav="batches">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg>
+          <span>Batches</span>
+          <span id="navOpenCount" class="pill-count tabular-nums">0</span>
+        </a>
+        <a class="nav-pill" href="/donor" data-route-link data-nav="donor">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>Donor</span>
+        </a>
+        <a class="nav-pill" href="/receiver" data-route-link data-nav="receiver">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Receiver</span>
+        </a>
+        <a class="nav-pill" href="/audit" data-route-link data-nav="audit">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+          <span>Audit</span>
+        </a>
+      </nav>
+
+      <div class="pr-user-cluster">
+        <div class="user-select-wrap">
+          <label for="userSelect" class="visually-hidden">Demo user</label>
+          <select id="userSelect" aria-label="Active demo user">
+            <option value="">Loading users...</option>
+          </select>
+        </div>
+        <span id="userBadge" class="status-badge neutral">Loading</span>
+      </div>
+    </div>
+  </header>
+
+  <main id="mainContent" class="pr-main">
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- =================================================================
+         ROUTE 1: / — INTRO MAP HUB
+    ================================================================== -->
+    <section id="homeView" class="route-view active" data-view="home">
+      <div class="map-hub-stage" id="mapHubStage">
+        <canvas id="mapCanvas" class="map-canvas" aria-label="Interactive globe-to-locality surplus logistics map"></canvas>
+        <div id="mapPinsLayer" class="map-pins-layer" aria-label="Donor and receiver map pins"></div>
+
+        <!-- Intro transition overlay -->
+        <div id="mapIntroOverlay" class="map-intro-overlay" aria-live="polite">
+          <div class="intro-chip">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span>Transitioning globe view into campus locality grid (mock demo data)</span>
+            <button type="button" id="skipIntroBtn" class="btn btn-sm secondary">Skip Intro</button>
+          </div>
+        </div>
+
+        <!-- Left Floating Frosted HUD -->
+        <aside class="hud-column hud-left" aria-label="Live urgency summary">
+          <article class="hud-card" id="heroDispatchCard">
+            <div class="card-top">
+              <div>
+                <div class="eyebrow-label">Soonest Closing Window</div>
+                <h2 id="heroBatchCode" class="card-title mono-id tabular-nums">#PR-READY</h2>
+              </div>
+              <span id="heroUrgencyBadge" class="status-badge emerald">Monitoring</span>
+            </div>
+            <div id="heroBatchContent" class="hero-dispatch-body">
+              <p class="muted">Inspecting active canteen surplus feeds across local zones.</p>
+            </div>
+          </article>
+
+          <article class="hud-card">
+            <div class="card-top">
+              <div>
+                <div class="eyebrow-label">Rescue Window Pulse</div>
+                <h3 class="card-title">Quick Urgency Summary</h3>
+              </div>
+              <a href="/batches" data-route-link class="icon-link" title="Open Surplus Board" aria-label="Open Surplus Board">&nearr;</a>
+            </div>
+            <div class="kpi-grid-4">
+              <div class="kpi-box">
+                <span class="kpi-num emerald tabular-nums" id="hubOpenCount">0</span>
+                <span class="kpi-label">Open</span>
+              </div>
+              <div class="kpi-box">
+                <span class="kpi-num amber tabular-nums" id="hubUrgentCount">0</span>
+                <span class="kpi-label">&lt;30m Urgent</span>
+              </div>
+              <div class="kpi-box">
+                <span class="kpi-num slate tabular-nums" id="hubClaimedCount">0</span>
+                <span class="kpi-label">Claimed</span>
+              </div>
+              <div class="kpi-box">
+                <span class="kpi-num crimson tabular-nums" id="hubIssueCount">0</span>
+                <span class="kpi-label">Expired / Rec</span>
+              </div>
+            </div>
+            <div id="hubPulseBars" class="pulse-bar-row" aria-hidden="true"></div>
+            <div class="hud-card-actions">
+              <a href="/batches" data-route-link class="btn primary btn-sm">Open Surplus Board</a>
+              <a href="/audit" data-route-link class="btn secondary btn-sm">Audit Log</a>
+            </div>
+          </article>
+        </aside>
+
+        <!-- Right Floating Frosted HUD -->
+        <aside class="hud-column hud-right" aria-label="Network partners and selected locality">
+          <article class="hud-card" id="pinInspectorCard">
+            <div class="card-top">
+              <div>
+                <div class="eyebrow-label">Pin &amp; Locality Inspector</div>
+                <h3 id="pinInspectorTitle" class="card-title">Select a Donor or Receiver Pin</h3>
+              </div>
+              <span class="status-badge sample">Sample / Mock Data</span>
+            </div>
+            <div id="pinInspectorBody" class="pin-inspector-body">
+              <p class="muted">Click any Donor canteen or Receiver NGO marker on the map to inspect verified status, active surplus batches, and open demand requests.</p>
+            </div>
+          </article>
+
+          <article class="hud-card">
+            <div class="card-top">
+              <div>
+                <div class="eyebrow-label">Network Readiness</div>
+                <h3 class="card-title">Role Activity &amp; Safeguards</h3>
+              </div>
+            </div>
+            <div class="kpi-grid-2">
+              <div class="kpi-box">
+                <span class="kpi-num tabular-nums" id="hubDonorCount">0</span>
+                <span class="kpi-label">Verified Donors</span>
+              </div>
+              <div class="kpi-box">
+                <span class="kpi-num tabular-nums" id="hubReceiverCount">0</span>
+                <span class="kpi-label">Verified Receivers</span>
+              </div>
+            </div>
+            <p class="muted notice-micro" id="hubMockNotice">
+              Localities are synthetic hackathon demo zones (no GPS tracking). Safety checklists are donor-attested only.
+            </p>
+            <div class="hud-card-actions">
+              <a href="/donor" data-route-link class="btn secondary btn-sm">Post Surplus</a>
+              <a href="/receiver" data-route-link class="btn secondary btn-sm">Receiver Claims</a>
+            </div>
+          </article>
+        </aside>
+
+        <!-- Bottom-Center Segmented Pin Filter & Replay Intro -->
+        <div class="map-controls-pill" role="group" aria-label="Map pin filter and intro replay">
+          <div class="segmented-control" id="mapFilterGroup">
+            <button type="button" class="seg-btn" data-pin-filter="donors">Donors</button>
+            <button type="button" class="seg-btn" data-pin-filter="receivers">Receivers</button>
+            <button type="button" class="seg-btn active" data-pin-filter="both">Both</button>
+          </div>
+          <span class="pill-divider" aria-hidden="true"></span>
+          <button type="button" id="replayIntroBtn" class="btn secondary btn-sm">Replay Intro</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         ROUTE 2: /batches — FILTERABLE SURPLUS RESCUE BOARD
+    ================================================================== -->
+    <section id="batchesView" class="route-view container" data-view="batches">
+      <div class="page-head">
+        <div>
+          <span class="eyebrow-label">Live Logistics Board</span>
+          <h1>Surplus Rescue Batches</h1>
+          <p class="muted">Filter by preparation category, locality zone, open demand tags, and live enforcement state.</p>
+        </div>
+        <div class="header-actions">
+          <a href="/donor" data-route-link class="btn secondary">Post Surplus</a>
+          <button type="button" id="refreshBtn" class="btn primary">Refresh Board</button>
+        </div>
+      </div>
+
+      <!-- Filter Bar Card -->
+      <div class="card filter-card">
+        <div class="filter-controls-grid">
+          <label class="filter-field">
+            <span>Search batch or donor</span>
+            <input type="search" id="batchSearchInput" placeholder="e.g. Biryani, Central Canteen, nuts" />
+          </label>
+          <label class="filter-field">
+            <span>Category</span>
+            <select id="batchCategoryFilter">
+              <option value="">All (Cooked &amp; Uncooked)</option>
+              <option value="cooked">Cooked</option>
+              <option value="uncooked">Uncooked</option>
+            </select>
+          </label>
+          <label class="filter-field">
+            <span>Diet</span>
+            <select id="batchDietFilter">
+              <option value="">All diets</option>
+              <option value="veg">Veg only</option>
+              <option value="non-veg">Non-veg only</option>
+            </select>
+          </label>
+          <label class="filter-field">
+            <span>Status</span>
+            <select id="batchStatusFilter">
+              <option value="all">All Batches</option>
+              <option value="available">Open (Claimable)</option>
+              <option value="claimed">Claimed</option>
+              <option value="collected">Picked Up</option>
+              <option value="recovery">No-Show Recovery</option>
+              <option value="expired">Expired</option>
+              <option value="removed">Removed / Unsafe</option>
+            </select>
+          </label>
+          <label class="filter-field">
+            <span>Locality <span class="inline-sample-tag">Mock</span></span>
+            <select id="zoneFilter">
+              <option value="">All localities (mock)</option>
+            </select>
+          </label>
+        </div>
+        <div class="filter-subrow">
+          <label class="check-inline">
+            <input type="checkbox" id="widerRegionToggle" />
+            <span>Show wider region</span>
+          </label>
+          <label class="check-inline">
+            <input type="checkbox" id="matchDemandOnlyToggle" />
+            <span>Only batches matching open demand tags</span>
+          </label>
+          <span id="zoneMockNotice" class="muted"></span>
+        </div>
+      </div>
+
+      <!-- Active Receiver Demand Tags Strip -->
+      <div class="card compact-card">
+        <div class="card-top">
+          <div>
+            <strong>Open Receiver Demand Tags</strong>
+            <span class="muted">· Agencies currently requesting surplus in selected zone</span>
+          </div>
+          <a href="/receiver" data-route-link class="btn secondary btn-sm">Manage Demand Tags</a>
+        </div>
+        <div id="batchesDemandStrip" class="demand-tags-strip"></div>
+      </div>
+
+      <div class="status-strip-row">
+        <div id="statsLine" class="stats-pill tabular-nums"></div>
+        <div id="enforcementLine" class="enforcement-pill tabular-nums hidden"></div>
+      </div>
+
+      <div id="listingsGrid" class="batches-grid"></div>
+    </section>
+
+    <!-- =================================================================
+         ROUTE 3: /batches/[id] — BATCH INSPECTOR
+    ================================================================== -->
+    <section id="batchDetailView" class="route-view container" data-view="batchDetail">
+      <div class="page-head">
+        <div>
+          <a href="/batches" data-route-link class="back-link">&larr; Back to Surplus Board</a>
+          <h1 id="inspectorTitle">Batch Inspector</h1>
+          <p id="inspectorSubtitle" class="muted">Atomic claim lock, safe-window enforcement, recovery &amp; pre-pickup checklist.</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="refreshInspectorBtn" class="btn secondary">Refresh Batch</button>
+          <a href="/" data-route-link class="btn secondary">Map Hub</a>
+        </div>
+      </div>
+
+      <div id="batchInspectorContainer" class="inspector-layout"></div>
+    </section>
+
+    <!-- =================================================================
+         ROUTE 4: /donor — DONOR VERIFICATION & SURPLUS COMPOSER
+    ================================================================== -->
+    <section id="donorView" class="route-view container" data-view="donor">
+      <div class="page-head">
+        <div>
+          <span class="eyebrow-label">Donor Portal</span>
+          <h1>Donor Verification &amp; Surplus Composer</h1>
+          <p class="muted">Persistent verification profile (no per-listing document re-upload) plus time-windowed surplus posting.</p>
+        </div>
+        <div id="donorRolePromptActions" class="header-actions"></div>
+      </div>
+
+      <div id="donorRoleNotice" class="role-callout hidden"></div>
+
+      <div class="two-col-grid">
+        <!-- Left column: Persistent Profile + My Listings + Recovery -->
+        <div class="stack-col">
+          <section class="card" id="donorProfileCard">
+            <div class="card-top">
+              <div>
+                <h2>Persistent Donor Verification</h2>
+                <p class="muted">Submitted once and reviewed manually by an admin. Re-uploading proofs per listing is not required. Not a food-safety inspection.</p>
+              </div>
+              <span id="profileStatusBadge" class="status-badge amber">Pending</span>
+            </div>
+            <div id="profileRejectionNote" class="form-error hidden"></div>
+            <form id="profileForm" class="stack">
+              <div class="form-grid-2">
+                <label>Organization name *
+                  <input type="text" name="org_name" maxlength="200" placeholder="e.g. Central Canteen" required />
+                </label>
+                <label id="regNumLabel">FSSAI number *
+                  <input type="text" name="registration_number" maxlength="200" placeholder="e.g. FSSAI-123" required />
+                </label>
+                <label>Contact person *
+                  <input type="text" name="contact_person" maxlength="200" placeholder="e.g. A. Person" required />
+                </label>
+                <label>Address *
+                  <input type="text" name="address" maxlength="200" placeholder="e.g. 12 Lane, Campus" required />
+                </label>
+              </div>
+              <div id="profileError" class="form-error hidden" role="alert"></div>
+              <div class="form-inline-actions">
+                <button type="submit" class="btn primary">Save Persistent Profile</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="card">
+            <div class="card-top">
+              <div>
+                <h2>Donor Surpluses &amp; Handovers</h2>
+                <p class="muted">Confirm 4-digit handover codes, flag unsafe food, or inspect lock status.</p>
+              </div>
+              <button type="button" id="refreshMyListingsBtn" class="btn secondary btn-sm">Refresh</button>
+            </div>
+            <div id="myListingsList" class="stack"></div>
+          </section>
+
+          <section class="card">
+            <div class="card-top">
+              <div>
+                <h2>Missed-Pickup &amp; No-Show Recovery</h2>
+                <p class="muted">Relist when &ge;15m safe buffer remains before hard expiry; otherwise expire.</p>
+              </div>
+              <div class="card-actions">
+                <span id="recoveryCountPill" class="status-badge neutral">0 pending</span>
+                <button type="button" id="refreshRecoveryBtn" class="btn secondary btn-sm">Check</button>
+              </div>
+            </div>
+            <div id="recoveryPendingList" class="stack"></div>
+            <details class="card-details">
+              <summary>Resolved Recovery History</summary>
+              <div id="recoveryResolvedList" class="stack" style="margin-top:10px;"></div>
+            </details>
+          </section>
+        </div>
+
+        <!-- Right column: Time-Windowed Surplus Composer -->
+        <div class="stack-col">
+          <section class="card">
+            <div class="card-top">
+              <div>
+                <h2>Time-Windowed Surplus Composer</h2>
+                <p class="muted">Uses the active clock anchor. Every listing requires the 5-item donor safety checklist.</p>
+              </div>
+              <button type="button" id="prefillWindowBtn" class="btn secondary btn-sm">Prefill +2h Window</button>
+            </div>
+
+            <form id="postForm" class="stack">
+              <div class="form-grid-2">
+                <label class="span-2">Food item *
+                  <input type="text" name="food_name" placeholder="e.g. Vegetable Biryani Trays" required />
+                </label>
+                <label>Quantity *
+                  <input type="text" name="quantity" placeholder="e.g. 25 plates" required />
+                </label>
+                <label>Preparation Category *
+                  <select name="category">
+                    <option value="cooked">Cooked</option>
+                    <option value="uncooked">Uncooked</option>
+                  </select>
+                </label>
+                <label>Diet *
+                  <select name="diet" required>
+                    <option value="veg">Veg</option>
+                    <option value="non-veg">Non-Veg</option>
+                  </select>
+                </label>
+                <label>Locality * <span class="inline-sample-tag">Mock</span>
+                  <select name="zone" id="postZoneSelect"></select>
+                </label>
+                <label class="span-2">Allergens (comma-separated)
+                  <input type="text" name="allergens" placeholder="e.g. dairy, nuts (leave blank if none)" />
+                </label>
+                <label>Prepared time *
+                  <input type="datetime-local" name="prepared_at" required />
+                </label>
+                <label>Pickup deadline *
+                  <input type="datetime-local" name="pickup_deadline" required />
+                </label>
+                <label>Pickup window start (optional)
+                  <input type="datetime-local" name="pickup_start" />
+                </label>
+                <label>Hard expiry (optional, &ge; deadline)
+                  <input type="datetime-local" name="expires_at" />
+                </label>
+                <label class="span-2">Pickup counter / location *
+                  <input type="text" name="location" placeholder="e.g. Central Canteen, Gate 2" required />
+                </label>
+                <label class="span-2">Optional photo (JPEG/PNG, auto-resized &lt; 200 KB)
+                  <input type="file" id="postPhotoInput" accept="image/jpeg,image/png" />
+                </label>
+              </div>
+              <div id="postPhotoPreview" class="muted photo-preview"></div>
+
+              <fieldset class="checklist-fieldset">
+                <legend>Donor Self-Checklist (Required · Not a Food-Safety Certificate)</legend>
+                <label class="checkbox-line"><input type="checkbox" name="safety_check" value="temperature" /> Storage temperature maintained (&le;4 &deg;C chilled or &ge;63 &deg;C hot-held).</label>
+                <label class="checkbox-line"><input type="checkbox" name="safety_check" value="handling" /> Clean, covered food-grade containers with no cross-contamination.</label>
+                <label class="checkbox-line"><input type="checkbox" name="safety_check" value="allergens" /> All known allergens declared (or confirmed none).</label>
+                <label class="checkbox-line"><input type="checkbox" name="safety_check" value="times" /> Prepared time &amp; pickup deadline leave adequate transport buffer.</label>
+                <label class="checkbox-line"><input type="checkbox" name="safety_check" value="transport" /> Pickup plan preserves safe temperature before deadline.</label>
+              </fieldset>
+
+              <div id="postError" class="form-error hidden" role="alert"></div>
+              <button type="submit" id="publishListingBtn" class="btn primary btn-lg" disabled>Publish Time-Windowed Listing</button>
+            </form>
+          </section>
+
+          <!-- Admin Governance Card (active when currentUser is Admin) -->
+          <section class="card" id="adminSectionCard">
+            <div class="card-top">
+              <div>
+                <h2>Admin Verification &amp; User Governance</h2>
+                <p class="muted">Review pending donor/receiver profiles and approve or block demo accounts.</p>
+              </div>
+              <div class="card-actions">
+                <button type="button" id="refreshProfilesBtn" class="btn secondary btn-sm">Refresh Queue</button>
+                <button type="button" id="refreshAdminBtn" class="btn secondary btn-sm">Refresh Users</button>
+              </div>
+            </div>
+            <h3>Profile Verification Queue</h3>
+            <div id="adminProfilesList" class="stack"></div>
+            <h3 style="margin-top:16px;">Account Approvals &amp; Blocking</h3>
+            <div id="adminUsersList" class="stack"></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         ROUTE 5: /receiver — RECEIVER PROFILE, DEMAND TAGS & CLAIMS
+    ================================================================== -->
+    <section id="receiverView" class="route-view container" data-view="receiver">
+      <div class="page-head">
+        <div>
+          <span class="eyebrow-label">Receiver Portal</span>
+          <h1>Receiver Profile, Demand Tags &amp; Active Claims</h1>
+          <p class="muted">Manage verified agency registration, broadcast zone demand tags, and confirm handovers.</p>
+        </div>
+        <div id="receiverRolePromptActions" class="header-actions">
+          <button type="button" id="refreshHistoryBtn" class="btn secondary">Refresh Claims</button>
+        </div>
+      </div>
+
+      <div id="receiverRoleNotice" class="role-callout hidden"></div>
+
+      <div class="two-col-grid">
+        <div class="stack-col">
+          <section class="card">
+            <div class="card-top">
+              <div>
+                <h2>Receiver Verification Profile</h2>
+                <p class="muted">Required before claiming batches. Reviewed manually by Admin (not a government check).</p>
+              </div>
+              <span id="receiverProfileStatusBadge" class="status-badge amber">Pending</span>
+            </div>
+            <div id="receiverProfileRejectionNote" class="form-error hidden"></div>
+            <form id="receiverProfileForm" class="stack">
+              <div class="form-grid-2">
+                <label>Organization name *
+                  <input type="text" name="org_name" maxlength="200" placeholder="e.g. Helping Hands NGO" required />
+                </label>
+                <label>NGO registration number *
+                  <input type="text" name="registration_number" maxlength="200" placeholder="e.g. NGO-123" required />
+                </label>
+                <label>Contact person *
+                  <input type="text" name="contact_person" maxlength="200" placeholder="e.g. B. Coordinator" required />
+                </label>
+                <label>Address *
+                  <input type="text" name="address" maxlength="200" placeholder="e.g. 88 Aid Street" required />
+                </label>
+              </div>
+              <div id="receiverProfileError" class="form-error hidden" role="alert"></div>
+              <button type="submit" class="btn primary">Save Receiver Profile</button>
+            </form>
+          </section>
+
+          <section class="card" id="demandFormCard">
+            <div class="card-top">
+              <div>
+                <h2>Broadcast Receiver Demand Tag</h2>
+                <p class="muted">Signal quantity, diet, and mock locality needed to donors.</p>
+              </div>
+            </div>
+            <form id="demandForm" class="stack">
+              <div class="form-grid-2">
+                <label>Quantity * <input type="number" id="demandQty" min="1" step="1" value="25" required /></label>
+                <label>Unit * <input type="text" id="demandUnit" maxlength="40" value="plates" placeholder="plates" required /></label>
+                <label>Diet
+                  <select id="demandDiet">
+                    <option value="veg">Veg</option>
+                    <option value="non-veg">Non-veg</option>
+                    <option value="any">Any</option>
+                  </select>
+                </label>
+                <label>Locality (mock)
+                  <select id="demandZone"></select>
+                </label>
+                <label class="span-2">Needed by * <input type="datetime-local" id="demandNeededBy" required /></label>
+              </div>
+              <div class="form-inline-actions">
+                <button type="submit" class="btn primary">Post Demand Tag</button>
+                <span id="demandFormMsg" class="muted" role="status"></span>
+              </div>
+            </form>
+          </section>
+
+          <section class="card">
+            <div class="card-top">
+              <div>
+                <h2>Open Demand Requests</h2>
+                <p class="muted">Active mock-zone demand signals.</p>
+              </div>
+            </div>
+            <div id="demandList" class="stack"></div>
+          </section>
+        </div>
+
+        <div class="stack-col">
+          <section class="card">
+            <div class="card-top">
+              <div>
+                <h2>Active Claims &amp; Handover Codes</h2>
+                <p class="muted">Agencies show their private 4-digit handover code to the canteen at collection.</p>
+              </div>
+              <a href="/batches" data-route-link class="btn primary btn-sm">Find Food</a>
+            </div>
+            <div id="claimsList" class="stack"></div>
+          </section>
+
+          <section class="card">
+            <div class="card-top">
+              <div>
+                <h2>Recent Account Activity</h2>
+                <p class="muted">Chronological summary for the active demo user.</p>
+              </div>
+            </div>
+            <div id="eventsList" class="stack"></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         ROUTE 6: /audit — APPEND-ONLY AUDIT TRAIL & HANDOVER RECEIPTS
+    ================================================================== -->
+    <section id="auditView" class="route-view container" data-view="audit">
+      <div class="page-head">
+        <div>
+          <span class="eyebrow-label">Tamper-Evident Evidence</span>
+          <h1>Append-Only Audit Trail &amp; Handover Receipts</h1>
+          <p class="muted">Immutable status transitions protected by SQLite triggers and SHA-256 hash chaining, plus printable handover receipts (not a food-safety certificate).</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="exportEvidenceBtn" class="btn primary">Export Demo Evidence (JSON)</button>
+          <button type="button" id="refreshAuditBtn" class="btn secondary">Refresh Log</button>
+        </div>
+      </div>
+
+      <div id="auditIntegrityBanner" class="integrity-banner">
+        <span class="status-badge emerald">Append-only log</span>
+        <span id="auditIntegrityText" class="muted tabular-nums">Checking SHA-256 hash chain integrity...</span>
+      </div>
+
+      <div class="card filter-card">
+        <div class="filter-controls-grid">
+          <label class="filter-field">
+            <span>Batch</span>
+            <select id="auditBatchFilter">
+              <option value="">All Batches</option>
+            </select>
+          </label>
+          <label class="filter-field">
+            <span>Event Type</span>
+            <select id="auditTypeFilter">
+              <option value="">All Event Types</option>
+            </select>
+          </label>
+          <label class="filter-field">
+            <span>Transition Status</span>
+            <select id="auditStatusFilter">
+              <option value="">All Statuses</option>
+            </select>
+          </label>
+          <div class="filter-btn-cell">
+            <button type="button" id="clearAuditFiltersBtn" class="btn secondary">Clear Filters</button>
+          </div>
+        </div>
+      </div>
+
+      <section class="card">
+        <div class="card-top">
+          <div>
+            <h2>Completed Handover Receipts</h2>
+            <p class="muted">Generated automatically when pickup confirmation completes with a valid 4-digit handover code.</p>
+          </div>
+        </div>
+        <div id="receiptsList" class="stack"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-top">
+          <div>
+            <h2>Immutable Status Transition Timeline</h2>
+            <p class="muted">Entries are append-only (no edits or deletions permitted). Timestamps use active Simulation Clock when enabled.</p>
+          </div>
+        </div>
+        <div id="auditEventsList" class="stack"></div>
+      </section>
+    </section>
+  </main>
+
+  <!-- Sticky Simulation Mode Dock (Synced across all routes) -->
+  <aside class="sim-dock-wrap" aria-label="Simulation Mode Dock">
+    <div id="simBar" class="sim-dock">
+      <div class="sim-dock-left">
+        <span id="simModeBadge" class="status-badge amber">Simulation Mode: OFF (Live)</span>
+        <div class="sim-time-group">
+          <span class="sim-clock-label">IST Clock</span>
+          <span id="simClockReadout" class="sim-clock-readout tabular-nums">-- IST</span>
+          <span id="simOffsetReadout" class="sim-offset tabular-nums"></span>
+        </div>
+      </div>
+
+      <div class="sim-dock-controls">
+        <div class="sim-btn-group" role="group" aria-label="Simulated clock step controls">
+          <button type="button" id="simPlus15mBtn" class="btn secondary btn-sm tabular-nums">+15m</button>
+          <button type="button" id="simPlus1hBtn" class="btn secondary btn-sm tabular-nums">+1h</button>
+          <button type="button" id="simJumpExpiryBtn" class="btn secondary btn-sm">Jump to Expiry</button>
+          <button type="button" id="simResetClockBtn" class="btn secondary btn-sm" disabled>Reset Clock</button>
+        </div>
+        <span class="pill-divider" aria-hidden="true"></span>
+        <div class="sim-demo-group">
+          <select id="demoPresetSelect" aria-label="Synthetic demo scenario preset">
+            <option value="all">[SAMPLE] All Scenarios</option>
+            <option value="active_surplus">[SAMPLE] Active Surplus</option>
+            <option value="competing_claims">[SAMPLE] Competing Claims</option>
+            <option value="missed_pickup">[SAMPLE] Missed Pickup</option>
+            <option value="expired_batch">[SAMPLE] Expired Batch</option>
+          </select>
+          <button type="button" id="loadDemoScenariosBtn" class="btn primary btn-sm">Load Demo Scenarios</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MODALS -->
+  <div id="claimModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="claimModalHeading">
+    <div class="modal-content">
+      <h3 id="claimModalHeading">Pre-Pickup Acceptance Checklist</h3>
+      <p id="claimModalTitle" class="muted"></p>
+      <label class="checkbox-line"><input type="checkbox" class="claim-check" /> We can arrive and collect before the pickup window closes.</label>
+      <label class="checkbox-line"><input type="checkbox" class="claim-check" /> We carry clean, insulated transport containers.</label>
+      <label class="checkbox-line"><input type="checkbox" class="claim-check" /> We acknowledge Plate Relay does not certify food safety.</label>
+      <div class="modal-actions">
+        <button type="button" id="cancelClaimModal" class="btn secondary">Cancel</button>
+        <button type="button" id="confirmClaimBtn" class="btn primary" disabled>Confirm Atomic Claim</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="claimConflictModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content modal-lg">
+      <div class="card-top">
+        <h3>Claim Conflict — Batch Locked</h3>
+        <span id="claimConflictReasonBadge" class="status-badge crimson">Already taken</span>
+      </div>
+      <div id="claimConflictSummary" class="conflict-summary-box"></div>
+      <h4>Alternative Open Surplus Nearby</h4>
+      <div id="claimConflictAlternatives" class="stack"></div>
+      <div class="modal-actions">
+        <button type="button" id="closeClaimConflictModal" class="btn secondary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="pickupCodeModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <h3>Confirm Handover Pickup</h3>
+      <p id="pickupModalTitle" class="muted">Enter the 4-digit handover code shown by the receiver agency.</p>
+      <label>4-digit Handover Code *
+        <input type="text" id="pickupCodeInput" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" class="mono-input tabular-nums" placeholder="e.g. 4821" />
+      </label>
+      <div class="modal-actions">
+        <button type="button" id="cancelPickupModal" class="btn secondary">Cancel</button>
+        <button type="button" id="confirmPickupModalBtn" class="btn primary">Confirm Pickup</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="missedModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <h3>Mark Pickup as No-Show / Missed</h3>
+      <p class="muted">Closes the active claim. The batch can reopen if safe window remains (agency barred from reclaiming), or move to no-show recovery/expiry.</p>
+      <label>Reason / notes (optional)
+        <input type="text" id="missedReasonInput" placeholder="e.g. Receiver did not arrive within pickup window" />
+      </label>
+      <div class="modal-actions">
+        <button type="button" id="cancelMissedModal" class="btn secondary">Cancel</button>
+        <button type="button" id="confirmMissedBtn" class="btn danger">Mark Missed</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="releaseModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <h3>Release Active Claim</h3>
+      <p class="muted">Reopens the batch if the pickup deadline has not elapsed yet.</p>
+      <label>Reason (required)
+        <input type="text" id="releaseReasonInput" placeholder="e.g. Transport van delayed" />
+      </label>
+      <div class="modal-actions">
+        <button type="button" id="cancelReleaseModal" class="btn secondary">Cancel</button>
+        <button type="button" id="confirmReleaseBtn" class="btn danger">Release Claim</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="flagUnsafeModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <h3>Flag &amp; Remove Spoiled / Unsafe Batch</h3>
+      <p id="flagUnsafeModalTitle" class="muted"></p>
+      <div class="quick-reason-chips">
+        <button type="button" class="btn secondary btn-sm flag-preset-btn" data-reason="Temperature holding breached">Temp Breach</button>
+        <button type="button" class="btn secondary btn-sm flag-preset-btn" data-reason="Suspected spoilage or off odor">Suspected Spoilage</button>
+        <button type="button" class="btn secondary btn-sm flag-preset-btn" data-reason="Container seal compromised">Damaged Seal</button>
+      </div>
+      <label>Reason (required)
+        <input type="text" id="flagUnsafeReasonInput" placeholder="e.g. Temperature holding lost" />
+      </label>
+      <div class="modal-actions">
+        <button type="button" id="cancelFlagUnsafeModal" class="btn secondary">Cancel</button>
+        <button type="button" id="confirmFlagUnsafeBtn" class="btn danger">Flag &amp; Remove Batch</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="rejectProfileModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <h3>Reject Verification Profile</h3>
+      <p id="rejectProfileModalTitle" class="muted">Provide a clear reason so the partner can update details and resubmit.</p>
+      <label>Rejection reason (required)
+        <input type="text" id="rejectProfileReasonInput" placeholder="e.g. Registration number format incomplete" />
+      </label>
+      <div class="modal-actions">
+        <button type="button" id="cancelRejectProfileModal" class="btn secondary">Cancel</button>
+        <button type="button" id="confirmRejectProfileBtn" class="btn danger">Reject Profile</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="receiptModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content modal-lg">
+      <div class="card-top">
+        <div>
+          <h3>Handover Receipt</h3>
+          <div id="receiptModalMeta" class="muted tabular-nums"></div>
+        </div>
+        <div id="receiptModalBadges" class="card-actions"></div>
+      </div>
+      <div id="receiptNonCertNotice" class="receipt-notice"></div>
+      <div id="receiptModalBody" class="receipt-grid"></div>
+      <pre id="receiptTextPreview" class="receipt-pre hidden"></pre>
+      <div class="modal-actions">
+        <button type="button" id="toggleReceiptTextBtn" class="btn secondary">Text View</button>
+        <button type="button" id="printReceiptBtn" class="btn secondary">Print</button>
+        <button type="button" id="downloadReceiptJsonBtn" class="btn secondary">Export JSON</button>
+        <button type="button" id="downloadReceiptTextBtn" class="btn primary">Export TXT</button>
+        <button type="button" id="closeReceiptModal" class="btn secondary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/map.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -197,13 +197,36 @@ def create_app(db_path=None, samples=None):
         ):
             rules.expire_listings(conn())
 
+    def _serve_shell():
+        return send_from_directory(app.static_folder, "index.html")
+
     @app.get("/")
     def index():
-        return send_from_directory(app.static_folder, "home.html")
+        return _serve_shell()
+
+    @app.get("/batches")
+    def batches_page():
+        return _serve_shell()
+
+    @app.get("/batches/<int:lid>")
+    def batch_detail_page(lid):
+        return _serve_shell()
+
+    @app.get("/donor")
+    def donor_page():
+        return _serve_shell()
+
+    @app.get("/receiver")
+    def receiver_page():
+        return _serve_shell()
+
+    @app.get("/audit")
+    def audit_page():
+        return _serve_shell()
 
     @app.get("/app")
     def dashboard():
-        return send_from_directory(app.static_folder, "dashboard.html")
+        return _serve_shell()
 
     @app.get("/how-it-works")
     def how_it_works():
@@ -469,6 +492,70 @@ def create_app(db_path=None, samples=None):
         resp.headers["Cache-Control"] = "public, max-age=3600"
         return resp
 
+    def optional_user():
+        """Return authenticated user if X-User-Id header is sent, else None."""
+        if request.headers.get("X-User-Id") is None:
+            return None
+        return current_user()
+
+    def enrich_batches(c, rows, user=None, now_dt=None):
+        """Attach audit status, non-secret claim summary, and recovery metadata without leaking codes."""
+        if not rows:
+            return []
+        now_dt = now_dt or db.utcnow(c)
+        lids = [r["id"] for r in rows]
+        marks = ",".join("?" * len(lids))
+        claim_rows = c.execute(
+            f"SELECT cl.*, ag.name AS agency_name FROM claims cl "
+            f"JOIN users ag ON ag.id = cl.agency_id "
+            f"WHERE cl.listing_id IN ({marks}) ORDER BY cl.id DESC",
+            tuple(lids),
+        ).fetchall()
+        latest_claims = {}
+        for cl in claim_rows:
+            if cl["listing_id"] not in latest_claims:
+                latest_claims[cl["listing_id"]] = cl
+
+        enriched = []
+        for r in rows:
+            item = listing_json(r, now_dt=now_dt)
+            item["audit_status"] = "REMOVED" if item["flagged_unsafe"] else audit.status_label(r["status"])
+            cl = latest_claims.get(r["id"])
+            if cl is not None:
+                item["latest_claim"] = {
+                    "claim_id": cl["id"],
+                    "agency_id": cl["agency_id"],
+                    "agency_name": cl["agency_name"],
+                    "status": cl["status"],
+                    "reason": cl["reason"],
+                    "created_at": cl["created_at"],
+                    "checklist_accepted_at": cl["checklist_accepted_at"],
+                }
+                if (
+                    user is not None
+                    and user["role"] == "agency"
+                    and cl["agency_id"] == user["id"]
+                    and cl["status"] in ("active", "collected")
+                ):
+                    item["my_pickup_code"] = cl["pickup_code"]
+                else:
+                    item["my_pickup_code"] = None
+            else:
+                item["latest_claim"] = None
+                item["my_pickup_code"] = None
+
+            rec_info = recovery.classify_recovery_eligibility(r, now_dt)
+            rec_info.pop("expires_dt", None)
+            item["recovery"] = rec_info
+            item["recovery_needed"] = bool(
+                r["status"] == "expired"
+                and r["recovery_status"] in ("pending_recovery", None)
+                and cl is not None
+                and cl["status"] == "missed"
+            )
+            enriched.append(item)
+        return enriched
+
     @app.get("/api/listings")
     def list_listings():
         c = conn()
@@ -480,6 +567,59 @@ def create_app(db_path=None, samples=None):
             params,
         ).fetchall()
         return jsonify([listing_json(r) for r in rows])
+
+    @app.get("/api/batches")
+    def list_batches():
+        c = conn()
+        rules.expire_listings(c)
+        user = optional_user()
+        where, params, order = zone_filter("l.zone")
+        clauses = ["1=1"]
+        q_params = []
+
+        status_filter = (request.args.get("status") or "all").strip().lower()
+        if status_filter == "all":
+            clauses.append("(l.status != 'available' OR COALESCE(u.blocked, 0) = 0)")
+        elif status_filter == "available":
+            clauses.append("l.status = 'available' AND COALESCE(l.flagged_unsafe, 0) = 0 AND u.blocked = 0")
+        elif status_filter in ("claimed", "collected", "expired", "cancelled"):
+            clauses.append("l.status = ?")
+            q_params.append(status_filter)
+        elif status_filter == "removed":
+            clauses.append("(l.status = 'cancelled' OR COALESCE(l.flagged_unsafe, 0) = 1)")
+        elif status_filter == "recovery":
+            clauses.append("l.status = 'expired' AND l.recovery_status IN ('pending_recovery')")
+
+        category = (request.args.get("category") or "").strip().lower()
+        if category in ("cooked", "uncooked"):
+            clauses.append("l.category = ?")
+            q_params.append(category)
+
+        diet = (request.args.get("diet") or "").strip().lower()
+        if diet in ("veg", "non-veg"):
+            clauses.append("l.diet = ?")
+            q_params.append(diet)
+
+        q_params.extend(params)
+
+        sql = (
+            LISTING_SELECT + "WHERE " + " AND ".join(clauses) + where +
+            " ORDER BY " + order +
+            " CASE l.status WHEN 'available' THEN 0 WHEN 'claimed' THEN 1 WHEN 'expired' THEN 2 "
+            "WHEN 'collected' THEN 3 ELSE 4 END, l.pickup_deadline ASC, l.id DESC"
+        )
+        rows = c.execute(sql, tuple(q_params)).fetchall()
+        return jsonify(enrich_batches(c, rows, user=user, now_dt=db.utcnow(c)))
+
+    @app.get("/api/listings/<int:lid>")
+    def get_listing_detail(lid):
+        c = conn()
+        rules.expire_listings(c)
+        user = optional_user()
+        row = c.execute(LISTING_SELECT + "WHERE l.id = ?", (lid,)).fetchone()
+        if row is None:
+            raise ApiError(404, "Listing not found")
+        return jsonify(enrich_batches(c, [row], user=user, now_dt=db.utcnow(c))[0])
 
     # ---- claim lifecycle -------------------------------------------------
     def get_listing(lid):
