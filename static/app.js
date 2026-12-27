@@ -134,8 +134,10 @@
   let latestEnforcement = null;
   const listingNames = new Map();
 
-  let currentRoute = { view: "home", batchId: null };
+  let currentRoute = { view: "batches", batchId: null };
   let activeInspectorBatch = null;
+  let mapInitialized = false;
+  let pendingMapData = null;
   let selectedPhotoDataUrl = null;
   let selectedPhotoLocation = null;
   let cameraStream = null;
@@ -375,6 +377,41 @@
 
   window.navigateTo = navigateTo;
 
+  function ensureMapInitialized(skipIntro = false) {
+    if (!window.PlateRelayMap) return false;
+    if (!mapInitialized) {
+      mapInitialized = true;
+      window.PlateRelayMap.init({
+        onSelectPin: renderSelectedPinInspector,
+        onNavigate: navigateTo,
+        skipInitialIntro: skipIntro,
+      });
+      if (pendingMapData) window.PlateRelayMap.updateData(pendingMapData);
+    }
+    return true;
+  }
+
+  function applyInitialRouteUi() {
+    currentRoute = parseLocation();
+    const isMapRoute = currentRoute.view === "home";
+    document.querySelectorAll(".route-view").forEach((sec) => {
+      sec.classList.toggle("active", sec.dataset.view === currentRoute.view);
+    });
+    document.body.classList.toggle("map-route", isMapRoute);
+    if (!isMapRoute) {
+      document.body.classList.remove("map-intro-active");
+      document.body.classList.add("map-intro-settled");
+    } else if (!new URLSearchParams(window.location.search).has("listing")) {
+      document.body.classList.add("map-intro-active");
+      document.body.classList.remove("map-intro-settled");
+    }
+    const activeNavKey = currentRoute.view === "batchDetail" ? "batches" : currentRoute.view;
+    document.querySelectorAll("[data-nav]").forEach((link) => {
+      link.classList.toggle("active", link.dataset.nav === activeNavKey);
+    });
+    if (typeof window.syncNavPillCover === "function") window.syncNavPillCover(true);
+  }
+
   async function syncRouteView() {
     stopCamera();
     currentRoute = parseLocation();
@@ -385,10 +422,15 @@
     });
 
     const isMapRoute = currentRoute.view === "home";
+    const focus = isMapRoute ? focusListingFromUrl() : null;
+    const enteringFreshMap = isMapRoute && !mapInitialized && !(focus && focus.zone);
     document.body.classList.toggle("map-route", isMapRoute);
     if (!isMapRoute) {
       document.body.classList.remove("map-intro-active");
       document.body.classList.add("map-intro-settled");
+    } else if (enteringFreshMap) {
+      document.body.classList.add("map-intro-active");
+      document.body.classList.remove("map-intro-settled");
     }
 
     const activeNavKey = currentRoute.view === "batchDetail" ? "batches" : currentRoute.view;
@@ -408,9 +450,9 @@
     document.title = titles[currentRoute.view] || "Plate Relay";
 
     if (currentRoute.view === "home" && window.PlateRelayMap) {
+      ensureMapInitialized(Boolean(focus && focus.zone));
       window.PlateRelayMap.ensureRunning();
       renderHomeHud();
-      const focus = focusListingFromUrl();
       if (focus && focus.zone) window.PlateRelayMap.focusZone(focus.zone);
     } else if (currentRoute.view === "batchDetail") {
       await loadBatchInspector(currentRoute.batchId);
@@ -619,6 +661,7 @@
       a.classList.toggle("hidden", allowed[a.dataset.nav] === false);
     });
     document.querySelectorAll('#batchesView .page-head a[href="/donor"]').forEach((a) => a.classList.toggle("hidden", !allowed.donor));
+    if (typeof window.syncNavPillCover === "function") window.syncNavPillCover(true);
   }
 
   function canClaimBatch(l) {
@@ -706,6 +749,7 @@
       document.getElementById("authBtn")?.classList.remove("hidden");
       document.getElementById("logoutBtn")?.classList.add("hidden");
     }
+    applyRoleNav();
   }
 
   function setAuthTab(mode) {
@@ -946,13 +990,14 @@
       loadAdminProfiles(),
     ]);
 
-    if (window.PlateRelayMap) {
-      const batches = window._hubBatches || allBatches;
-      window.PlateRelayMap.updateData({
-        users: users.length ? users : derivePublicMapPartners(batches),
-        batches,
-        demands: openDemands,
-      });
+    const batches = window._hubBatches || allBatches;
+    pendingMapData = {
+      users: users.length ? users : derivePublicMapPartners(batches),
+      batches,
+      demands: openDemands,
+    };
+    if (window.PlateRelayMap && mapInitialized) {
+      window.PlateRelayMap.updateData(pendingMapData);
     }
 
     if (currentRoute.view === "home") renderHomeHud();
@@ -2962,12 +3007,10 @@
   (async function init() {
     initFloatingTooltips();
     initSlidingNavCover();
+    applyInitialRouteUi();
     wireEvents();
-    if (window.PlateRelayMap) {
-      window.PlateRelayMap.init({
-        onSelectPin: renderSelectedPinInspector,
-        onNavigate: navigateTo,
-      });
+    if (currentRoute.view === "home") {
+      ensureMapInitialized(new URLSearchParams(window.location.search).has("listing"));
     }
 
     let authenticated = false;

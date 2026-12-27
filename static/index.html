@@ -21,8 +21,11 @@
 </head>
 <body>
   <script>
-    if (/^\/(?:app\/?)?$/.test(location.pathname)) {
-      document.body.classList.add("map-route", "map-intro-active");
+    if (/^\/map\/?$/.test(location.pathname)) {
+      document.body.classList.add("map-route");
+      if (!new URLSearchParams(location.search).has("listing")) {
+        document.body.classList.add("map-intro-active");
+      }
     }
   </script>
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -103,7 +106,7 @@
     <!-- =================================================================
          ROUTE 1: / — REAL 3D GLOBE & CITY MAP HUB
     ================================================================== -->
-    <section id="homeView" class="route-view active" data-view="home">
+    <section id="homeView" class="route-view" data-view="home">
       <div class="map-hub-stage is-intro" id="mapHubStage">
         <div id="realMap" class="real-map-container" aria-label="Interactive 3D Globe and OpenStreetMap locality view"></div>
         <canvas id="mapCanvas" class="map-canvas hidden" aria-hidden="true"></canvas>
