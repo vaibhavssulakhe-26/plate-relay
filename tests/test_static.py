@@ -12,12 +12,24 @@ def client(tmp_path):
     return create_app(str(tmp_path / "s.db")).test_client()
 
 
-def test_multipage_routes_serve_ui1_shell(client):
-    for path in ("/", "/batches", "/batches/1", "/donor", "/receiver", "/audit", "/app"):
+def test_home_serves_animated_intro_page(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    text = response.get_data(as_text=True)
+    assert "Nourishment" in text
+    assert "PlateRelay does not certify food safety." in text
+    assert '<a class="pill-btn" href="/app">Open App</a>' in text
+    assert '<a class="pill-btn primary" id="nav-get-started" href="/app">Get Started</a>' in text
+
+
+def test_multipage_dashboard_routes_serve_shell(client):
+    for path in ("/app", "/batches", "/batches/1", "/donor", "/receiver", "/audit"):
         response = client.get(path)
         assert response.status_code == 200, f"{path} failed"
         text = response.get_data(as_text=True)
         assert "safety-banner" not in text
+        assert 'href="/"' in text
+        assert 'id="homePageBtn"' in text
         for marker in (
             "Plate Relay",
             "Plus+Jakarta+Sans",

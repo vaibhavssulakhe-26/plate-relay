@@ -202,6 +202,10 @@ def create_app(db_path=None, samples=None):
 
     @app.get("/")
     def index():
+        return send_from_directory(app.static_folder, "home.html")
+
+    @app.get("/app")
+    def dashboard():
         return _serve_shell()
 
     @app.get("/batches")
@@ -222,10 +226,6 @@ def create_app(db_path=None, samples=None):
 
     @app.get("/audit")
     def audit_page():
-        return _serve_shell()
-
-    @app.get("/app")
-    def dashboard():
         return _serve_shell()
 
     @app.get("/story")

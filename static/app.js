@@ -307,10 +307,10 @@
 
   // ---- Routing & Navigation ---------------------------------------------
   function parseLocation() {
-    const path = window.location.pathname.replace(/\/+$/, "") || "/";
+    const path = window.location.pathname.replace(/\/+$/, "") || "/app";
     const matchBatch = path.match(/^\/batches\/(\d+)$/);
     if (matchBatch) return { view: "batchDetail", batchId: Number(matchBatch[1]) };
-    if (path === "/batches" || path === "/app") return { view: "batches", batchId: null };
+    if (path === "/batches") return { view: "batches", batchId: null };
     if (path === "/donor") return { view: "donor", batchId: null };
     if (path === "/receiver") return { view: "receiver", batchId: null };
     if (path === "/audit") return { view: "audit", batchId: null };

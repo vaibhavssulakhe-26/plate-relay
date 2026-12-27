@@ -35,7 +35,8 @@ authentication.**
 
 Served directly from the Flask app (`static/index.html`, `static/styles.css`, `static/map.js`, `static/app.js`) with synchronized client state and HTML5 History routing across all views (plus `/app` compatibility alias):
 
-- **`/` — Intro Map Hub**: Powered by **MapLibre GL JS v5** (open-source WebGL 3D Globe projection) and **OpenFreeMap / OpenStreetMap Positron** tiles (zero API keys required, with Canvas 2D offline fallback). Features a skippable globe-to-street dive (`Skip Intro` / `Replay Intro`), `Globe | Map | 3D` view switcher, animated Donor/Receiver beacons (`Donors | Receivers | Both`), curved relay arcs, and floating frosted HUD cards.
+- **`/` (and `/story`) — Animated Introduction Homepage**: Interactive architectural 3D scroll-story introduction (`static/home.html`) with live stats and an **Open App** (`/app`) launch button into the logistics dashboard.
+- **`/app` — Dashboard Map Hub**: Powered by **MapLibre GL JS v5** (open-source WebGL 3D Globe projection) and **OpenFreeMap / OpenStreetMap Positron** tiles (zero API keys required, with Canvas 2D offline fallback). Includes a **Home** button back to `/`, a skippable globe-to-street dive (`Skip Intro` / `Replay Intro`), `Globe | Map | 3D` view switcher, Donor/Receiver beacons (`Donors | Receivers | Both`), curved relay arcs, and floating frosted HUD cards.
 - **`/batches` — Surplus Rescue Board**: Multi-facet filterable board (cooked/uncooked category, veg/non-veg diet, locality zone + wider region toggle, open receiver demand tag matching, status, `"Safety not verified"` badges, claim conflict modals with alternatives).
 - **`/batches/<id>` — Batch Inspector**: Deep-link batch inspection, atomic lock version (`lock_version`) & concurrent race simulator, inline pre-pickup acceptance checklist, donor handover/flag-unsafe controls, missed-pickup recovery buffer checks, and per-batch audit timeline.
 - **`/donor` — Donor Portal**: Persistent donor verification profile (no per-listing document re-upload), time-windowed surplus composer with `< 200 KB` optional image compression and required 5-item checklist, donor handovers, no-show recovery queue, and admin governance queue.
@@ -58,7 +59,7 @@ python3 -m venv .venv
 ```
 
 Open `http://127.0.0.1:8000/` (gunicorn) or `http://127.0.0.1:5000/` (dev server) for the
-Map Hub (`/`), or jump directly to `/batches`, `/donor`, `/receiver`, `/audit` (or `/app`).
+animated introduction homepage (`/`), click **Open App** for `/app` (the Map Hub), or jump directly to `/batches`, `/donor`, `/receiver`, and `/audit`.
 Set `PLATERELAY_DB` to change the SQLite file (default `platerelay.db`).
 API reference: [docs/API.md](docs/API.md). The frontend lives in `static/`.
 
