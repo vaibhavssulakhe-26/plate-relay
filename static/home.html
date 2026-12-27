@@ -814,17 +814,18 @@
         <div class="eyebrow">Surplus Food Redistribution Network</div>
         <h1 class="hero-title">Nourishment, <em>unbound</em>.</h1>
         <p class="hero-sub">
-          Connecting kitchens with surplus meals directly to verified orphanages,
+          Connecting kitchens with surplus meals directly to approved agencies,
           old age homes, and community shelters—before good food ever sees a bin.
+          PlateRelay does not certify food safety.
         </p>
-        <div class="scroll-cue">Scroll to trace the relay ↓</div>
+        <div class="scroll-cue">Scroll to trace the relay ↓ · Sample scenario, fictional</div>
       </div>
     </section>
 
     <!-- Chapter 2: Living Ceramic Plate -->
     <section class="chapter-panel" id="panel-1">
       <div class="floating-card plate-ui">
-        <div class="card-kicker">02 · Living Portion Tag</div>
+        <div class="card-kicker">02 · Living Portion Tag · Sample scenario, fictional</div>
         <div class="card-title">Every plate carries time.</div>
         <p style="font-size:0.84rem; opacity:0.8; line-height:1.5;">
           Move your cursor to tilt the stoneware plate. Adjust live batch specs to stamp the meal tag:
@@ -840,7 +841,7 @@
 
         <div class="control-row">
           <div class="control-label">
-            <span>Safe Freshness Window</span>
+            <span>Pickup window</span>
             <span id="val-window">3.5 hrs</span>
           </div>
           <input type="range" id="ctrl-window" min="1" max="6" step="0.5" value="3.5" />
@@ -857,10 +858,10 @@
     <!-- Chapter 3: The Relay Pond -->
     <section class="chapter-panel" id="panel-2">
       <div class="floating-card dark pond-ui">
-        <div class="card-kicker">03 · Live Relay Stream</div>
+        <div class="card-kicker">03 · Relay Stream · Sample scenario, fictional</div>
         <div class="card-title">From banquet to sanctuary.</div>
         <p style="font-size:0.84rem; opacity:0.82; line-height:1.5;">
-          Move across the water to ripple the stream. Lanterns trace active pickups heading to care homes tonight.
+          Move across the water to ripple the stream. Lanterns trace sample pickups to approved agencies. The places below are a sample scenario, fictional.
         </p>
         <div class="route-list">
           <div class="route-item">
@@ -884,11 +885,11 @@
       <div class="paper-sheet">
         <div class="sheet-header">
           <div class="sheet-title">Notes from the kitchen</div>
-          <div class="sheet-date">LIVE DISPATCH LEDGER</div>
+          <div class="sheet-date">SAMPLE SCENARIO, FICTIONAL</div>
         </div>
         <div class="sheet-body" id="ledger-text" contenteditable="false">
           26 December — evening buffet wrapped early, 64 warm portions left untouched.
-          Steamed jeera rice, yellow dal tadka, and whole-wheat rotis packed in sealed steel cambros at 74°C.
+          Steamed jeera rice, yellow dal tadka, and whole-wheat rotis packed in sealed steel cambros.
           Within four minutes, Asha Kiran Orphanage (2.1 km away) claimed the relay.
           A volunteer rider is at the loading bay. Nothing binned tonight.
         </div>
@@ -908,30 +909,30 @@
       <div class="terminal-card">
         <div class="crt-top">
           <span>PLATE_RELAY // DISPATCH_TERM_v2.6</span>
-          <span>● READY FOR PICKUP</span>
+          <span>● SAMPLE SCENARIO, FICTIONAL</span>
         </div>
         <div class="crt-heading">Now it's your turn.</div>
         <p class="crt-sub">
-          Select a verified sanctuary near you to broadcast your surplus batch (<span id="term-summary">64 meals · Hot Cooked</span>) for immediate pickup:
+          Sample scenario, fictional: select an approved agency to see how a surplus batch (<span id="term-summary">64 meals · Hot Cooked</span>) is offered for pickup. Nothing is sent from this page. PlateRelay does not certify food safety.
         </p>
 
         <div class="care-homes" id="care-homes">
-          <button class="home-option selected" data-home="Asha Kiran Orphanage (48 children · 2.1 km)">
-            <span>🏠 Asha Kiran Orphanage · 48 children</span>
+          <button class="home-option selected" data-home="Asha Kiran Orphanage (fictional · 2.1 km)">
+            <span>🏠 Asha Kiran Orphanage · fictional</span>
             <span>2.1 km</span>
           </button>
-          <button class="home-option" data-home="Shanti Niketan Old Age Home (36 elders · 1.6 km)">
-            <span>🌿 Shanti Niketan Old Age Home · 36 elders</span>
+          <button class="home-option" data-home="Shanti Niketan Old Age Home (fictional · 1.6 km)">
+            <span>🌿 Shanti Niketan Old Age Home · fictional</span>
             <span>1.6 km</span>
           </button>
-          <button class="home-option" data-home="Ankur Night Shelter & NGO (75 residents · 3.0 km)">
-            <span>🤝 Ankur Night Shelter &amp; NGO · 75 residents</span>
+          <button class="home-option" data-home="Ankur Night Shelter & NGO (fictional · 3.0 km)">
+            <span>🤝 Ankur Night Shelter &amp; NGO · fictional</span>
             <span>3.0 km</span>
           </button>
         </div>
 
         <button class="dispatch-btn" id="broadcast-btn" onclick="triggerBroadcast()">
-          Broadcast Surplus Relay
+          Preview Sample Relay
         </button>
         <div class="dispatch-status" id="dispatch-status"></div>
         <a class="terminal-link" href="/app">Open Live Dashboard →</a>
@@ -1762,11 +1763,11 @@
 
     window.stampDonor = function(preset) {
       const el = document.getElementById('ledger-text');
-      el.textContent = `${preset} — Fresh surplus trays sealed and temperature-checked. Ready for rapid courier handoff to the nearest verified care home or orphanage.`;
+      el.textContent = `${preset} — Sample scenario, fictional. Surplus trays packed and labelled, ready for handoff to the nearest approved agency.`;
     };
 
     // UI Bindings: Chapter 5 Terminal
-    let selectedHome = 'Asha Kiran Orphanage (48 children · 2.1 km)';
+    let selectedHome = 'Asha Kiran Orphanage (fictional · 2.1 km)';
     document.querySelectorAll('.home-option').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.home-option').forEach(b => b.classList.remove('selected'));
@@ -1777,7 +1778,7 @@
 
     window.triggerBroadcast = function() {
       const status = document.getElementById('dispatch-status');
-      status.textContent = `✓ RELAY CONFIRMED — Courier routed to ${selectedHome}. Batch (${plateState.portions} meals) claimed!`;
+      status.textContent = `SAMPLE ONLY — nothing was sent. In the live app, approved agencies such as ${selectedHome} could claim a batch of ${plateState.portions} meals. Open the app to post a real listing.`;
     };
 
     // Chapter HUD Metadata
