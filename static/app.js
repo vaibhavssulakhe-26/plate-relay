@@ -134,8 +134,10 @@
   let latestEnforcement = null;
   const listingNames = new Map();
 
-  let currentRoute = { view: "home", batchId: null };
+  let currentRoute = { view: "batches", batchId: null };
   let activeInspectorBatch = null;
+  let mapInitialized = false;
+  let pendingMapData = null;
   let selectedPhotoDataUrl = null;
   let selectedPhotoLocation = null;
   let cameraStream = null;
@@ -347,7 +349,6 @@
   // ---- Routing & Navigation ---------------------------------------------
   function parseLocation() {
     const path = window.location.pathname.replace(/\/+$/, "") || "/app";
-    // The dashboard starts with food: /app is the food list; the map lives at /map.
     if (path === "/map") return { view: "home", batchId: null };
     const matchBatch = path.match(/^\/batches\/(\d+)$/);
     if (matchBatch) return { view: "batchDetail", batchId: Number(matchBatch[1]) };
@@ -355,7 +356,7 @@
     if (path === "/donor") return { view: "donor", batchId: null };
     if (path === "/receiver") return { view: "receiver", batchId: null };
     if (path === "/audit") return { view: "audit", batchId: null };
-    return { view: "batches", batchId: null };
+    return { view: "home", batchId: null };
   }
 
   function applyQueryFromUrl() {
@@ -375,6 +376,41 @@
 
   window.navigateTo = navigateTo;
 
+  function ensureMapInitialized(skipIntro = false) {
+    if (!window.PlateRelayMap) return false;
+    if (!mapInitialized) {
+      mapInitialized = true;
+      window.PlateRelayMap.init({
+        onSelectPin: renderSelectedPinInspector,
+        onNavigate: navigateTo,
+        skipInitialIntro: skipIntro,
+      });
+      if (pendingMapData) window.PlateRelayMap.updateData(pendingMapData);
+    }
+    return true;
+  }
+
+  function applyInitialRouteUi() {
+    currentRoute = parseLocation();
+    const isMapRoute = currentRoute.view === "home";
+    document.querySelectorAll(".route-view").forEach((sec) => {
+      sec.classList.toggle("active", sec.dataset.view === currentRoute.view);
+    });
+    document.body.classList.toggle("map-route", isMapRoute);
+    if (!isMapRoute) {
+      document.body.classList.remove("map-intro-active");
+      document.body.classList.add("map-intro-settled");
+    } else if (!new URLSearchParams(window.location.search).has("listing")) {
+      document.body.classList.add("map-intro-active");
+      document.body.classList.remove("map-intro-settled");
+    }
+    const activeNavKey = currentRoute.view === "batchDetail" ? "batches" : currentRoute.view;
+    document.querySelectorAll("[data-nav]").forEach((link) => {
+      link.classList.toggle("active", link.dataset.nav === activeNavKey);
+    });
+    if (typeof window.syncNavPillCover === "function") window.syncNavPillCover(true);
+  }
+
   async function syncRouteView() {
     stopCamera();
     currentRoute = parseLocation();
@@ -385,16 +421,22 @@
     });
 
     const isMapRoute = currentRoute.view === "home";
+    const focus = isMapRoute ? focusListingFromUrl() : null;
+    const enteringFreshMap = isMapRoute && !mapInitialized && !(focus && focus.zone);
     document.body.classList.toggle("map-route", isMapRoute);
     if (!isMapRoute) {
       document.body.classList.remove("map-intro-active");
       document.body.classList.add("map-intro-settled");
+    } else if (enteringFreshMap) {
+      document.body.classList.add("map-intro-active");
+      document.body.classList.remove("map-intro-settled");
     }
 
     const activeNavKey = currentRoute.view === "batchDetail" ? "batches" : currentRoute.view;
     document.querySelectorAll("[data-nav]").forEach((link) => {
       link.classList.toggle("active", link.dataset.nav === activeNavKey);
     });
+    if (typeof window.syncNavPillCover === "function") window.syncNavPillCover();
 
     const titles = {
       home: "Map — Plate Relay",
@@ -407,9 +449,9 @@
     document.title = titles[currentRoute.view] || "Plate Relay";
 
     if (currentRoute.view === "home" && window.PlateRelayMap) {
+      ensureMapInitialized(Boolean(focus && focus.zone));
       window.PlateRelayMap.ensureRunning();
       renderHomeHud();
-      const focus = focusListingFromUrl();
       if (focus && focus.zone) window.PlateRelayMap.focusZone(focus.zone);
     } else if (currentRoute.view === "batchDetail") {
       await loadBatchInspector(currentRoute.batchId);
@@ -618,6 +660,7 @@
       a.classList.toggle("hidden", allowed[a.dataset.nav] === false);
     });
     document.querySelectorAll('#batchesView .page-head a[href="/donor"]').forEach((a) => a.classList.toggle("hidden", !allowed.donor));
+    if (typeof window.syncNavPillCover === "function") window.syncNavPillCover(true);
   }
 
   function canClaimBatch(l) {
@@ -705,6 +748,7 @@
       document.getElementById("authBtn")?.classList.remove("hidden");
       document.getElementById("logoutBtn")?.classList.add("hidden");
     }
+    applyRoleNav();
   }
 
   function setAuthTab(mode) {
@@ -843,6 +887,7 @@
     const openCount = hubBatches.filter((b) => b.status === "available" && !b.flagged_unsafe).length;
     const navCountEl = document.getElementById("navOpenCount");
     if (navCountEl) navCountEl.textContent = String(openCount);
+    if (typeof window.syncNavPillCover === "function") window.syncNavPillCover(true);
   }
 
   async function loadDemands() {
@@ -886,6 +931,7 @@
     if (authMode === "real" && !currentUser && latestStats?.listings) {
       const navCountEl = document.getElementById("navOpenCount");
       if (navCountEl) navCountEl.textContent = String(latestStats.listings.available || 0);
+      if (typeof window.syncNavPillCover === "function") window.syncNavPillCover(true);
     }
 
     const enfLine = document.getElementById("enforcementLine");
@@ -943,13 +989,14 @@
       loadAdminProfiles(),
     ]);
 
-    if (window.PlateRelayMap) {
-      const batches = window._hubBatches || allBatches;
-      window.PlateRelayMap.updateData({
-        users: users.length ? users : derivePublicMapPartners(batches),
-        batches,
-        demands: openDemands,
-      });
+    const batches = window._hubBatches || allBatches;
+    pendingMapData = {
+      users: users.length ? users : derivePublicMapPartners(batches),
+      batches,
+      demands: openDemands,
+    };
+    if (window.PlateRelayMap && mapInitialized) {
+      window.PlateRelayMap.updateData(pendingMapData);
     }
 
     if (currentRoute.view === "home") renderHomeHud();
@@ -1059,16 +1106,10 @@
           <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
           <div class="kv-list">
             ${kvRow("Qty", `<span class="tabular-nums">${escapeHtml(nextBatch.quantity)}</span>`)}
-            ${kvRow("Serves", escapeHtml(servesText(nextBatch)))}
             ${kvRow("Window", `<span class="countdown ${cd.urgent ? "urgent" : ""}" data-deadline="${escapeHtml(nextBatch.pickup_deadline)}">${nextBatch.status === "collected" ? "Picked Up" : cd.text}</span>`)}
-            ${kvRow("Deadline", `<span class="tabular-nums">${fmtDate(nextBatch.pickup_deadline)}</span>`)}
             ${kvRow("Donor", escapeHtml(nextBatch.canteen_name))}
             ${kvRow("Zone", escapeHtml(zoneLabel(nextBatch.zone, nextBatch.region)))}
-            ${kvRow("Location", escapeHtml(nextBatch.location))}
-            ${kvRow("Status", escapeHtml(humanize(nextBatch.status)))}
-            ${kvRow("Allergens", nextBatch.allergens?.length ? escapeHtml(nextBatch.allergens.join(", ")) : "None")}
           </div>
-          <div class="next-step"><strong>Next:</strong> ${escapeHtml(nextStepText(nextBatch))}</div>
           <div class="badge-row">${renderListingBadges(nextBatch)}</div>
           <div class="hud-card-actions">
             <a href="/batches/${nextBatch.id}" data-route-link class="btn primary btn-sm" data-tip="Inspect locks & recovery">Inspect</a>
@@ -2909,15 +2950,60 @@
     window.addEventListener("resize", hideTip);
   }
 
+  // ---- Header Sliding Nav Cover (Follows Cursor Across Header Tabs) ----
+  function initSlidingNavCover() {
+    const nav = document.querySelector(".pr-nav-pills");
+    const cover = document.getElementById("navPillCover");
+    if (!nav || !cover) return;
+    let hoveredLink = null;
+
+    function placeCover(target, instant = false) {
+      if (!target) {
+        cover.style.opacity = "0";
+        return;
+      }
+      if (instant) nav.classList.add("no-cover-anim");
+      nav.classList.add("has-cover");
+      cover.style.width = `${Math.round(target.offsetWidth)}px`;
+      cover.style.transform = `translateX(${Math.round(target.offsetLeft)}px)`;
+      cover.style.opacity = "1";
+      if (instant) {
+        void cover.offsetWidth;
+        nav.classList.remove("no-cover-anim");
+      }
+    }
+
+    function syncActiveCover(instant = false) {
+      const target = hoveredLink || nav.querySelector(".nav-pill.active");
+      placeCover(target, instant);
+    }
+
+    window.syncNavPillCover = syncActiveCover;
+
+    nav.querySelectorAll(".nav-pill").forEach((pill) => {
+      pill.addEventListener("mouseenter", () => { hoveredLink = pill; placeCover(pill); });
+      pill.addEventListener("focus", () => { hoveredLink = pill; placeCover(pill); });
+      pill.addEventListener("click", () => { hoveredLink = pill; placeCover(pill); });
+    });
+    nav.addEventListener("mouseleave", () => { hoveredLink = null; syncActiveCover(); });
+    nav.addEventListener("focusout", (e) => {
+      if (!nav.contains(e.relatedTarget)) { hoveredLink = null; syncActiveCover(); }
+    });
+    window.addEventListener("resize", () => syncActiveCover(true));
+    if (typeof window.ResizeObserver === "function") {
+      new window.ResizeObserver(() => syncActiveCover(true)).observe(nav);
+    }
+    window.requestAnimationFrame(() => syncActiveCover(true));
+  }
+
   // ---- Boot Sequence ----------------------------------------------------
   (async function init() {
     initFloatingTooltips();
+    initSlidingNavCover();
+    applyInitialRouteUi();
     wireEvents();
-    if (window.PlateRelayMap) {
-      window.PlateRelayMap.init({
-        onSelectPin: renderSelectedPinInspector,
-        onNavigate: navigateTo,
-      });
+    if (currentRoute.view === "home") {
+      ensureMapInitialized(new URLSearchParams(window.location.search).has("listing"));
     }
 
     let authenticated = false;

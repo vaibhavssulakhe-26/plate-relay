@@ -46,6 +46,8 @@
     demands: [],
     introTimer: null,
     introFlyTimer: null,
+    readyTimer: null,
+    introMoveEndHandler: null,
     introFlyToken: 0,
     introStartedOnce: false,
     orbitRaf: null,
@@ -116,11 +118,19 @@
     if (stage) {
       stage.classList.toggle("is-intro", isIntro);
       stage.classList.toggle("is-settled", !isIntro);
+      clearTimeout(state.readyTimer);
+      if (isIntro) {
+        stage.classList.remove("is-ready");
+      } else {
+        state.readyTimer = window.setTimeout(() => {
+          if (!state.inIntro) document.getElementById("mapHubStage")?.classList.add("is-ready");
+        }, 820);
+      }
     }
     if (overlay) {
       overlay.classList.toggle("hidden-intro", !isIntro);
     }
-    const onMapPage = /^\/(?:app\/?)?$/.test(window.location.pathname);
+    const onMapPage = /^\/(?:app|map)?\/?$/.test(window.location.pathname);
     if (onMapPage) {
       document.body.classList.add("map-route");
       document.body.classList.toggle("map-intro-active", isIntro);
@@ -131,6 +141,7 @@
     }
     if (!isIntro) {
       syncMarkers({ animate: true });
+      syncAllNotchIndicators();
     }
   }
 
@@ -429,6 +440,10 @@
   function clearIntroTimers() {
     clearTimeout(state.introTimer);
     clearTimeout(state.introFlyTimer);
+    if (state.introMoveEndHandler && state.map) {
+      state.map.off("moveend", state.introMoveEndHandler);
+      state.introMoveEndHandler = null;
+    }
     state.introFlyToken += 1;
   }
 
@@ -497,15 +512,23 @@
       document.querySelectorAll("[data-map-mode]").forEach((b) =>
         b.classList.toggle("active", b.dataset.mapMode === "street")
       );
-      state.map.once("moveend", () => {
-        if (!state.inIntro || state.introFlyToken !== myToken) return;
+      const onMoveEnd = () => {
+        if (!state.inIntro || state.introFlyToken !== myToken) {
+          state.map?.off("moveend", onMoveEnd);
+          return;
+        }
+        if (state.map && state.map.getZoom() < 10) return;
+        state.map?.off("moveend", onMoveEnd);
+        state.introMoveEndHandler = null;
         clearTimeout(state.introTimer);
         window.requestAnimationFrame(() => {
           window.requestAnimationFrame(() => {
             if (state.inIntro && state.introFlyToken === myToken) setIntroUi(false);
           });
         });
-      });
+      };
+      state.introMoveEndHandler = onMoveEnd;
+      state.map.on("moveend", onMoveEnd);
       state.map.flyTo({
         center: CITY_CENTER,
         zoom: 12.25,
@@ -584,7 +607,7 @@
     });
   }
 
-  function initRealMap() {
+  function initRealMap(skipInitialIntro = false) {
     const container = document.getElementById("realMap");
     if (!container || typeof window.maplibregl === "undefined") {
       activateFallbackCanvas();
@@ -594,10 +617,10 @@
       const map = new window.maplibregl.Map({
         container: "realMap",
         style: PRIMARY_STYLE,
-        center: GLOBE_CENTER,
-        zoom: 1.45,
-        pitch: 26,
-        bearing: 14,
+        center: skipInitialIntro ? CITY_CENTER : GLOBE_CENTER,
+        zoom: skipInitialIntro ? 12.25 : 1.45,
+        pitch: skipInitialIntro ? 14 : 26,
+        bearing: skipInitialIntro ? -4 : 14,
         maxPitch: 68,
         attributionControl: false,
       });
@@ -626,7 +649,7 @@
         syncMarkers();
         if (!state.introStartedOnce) {
           state.introStartedOnce = true;
-          if (state.inIntro) startIntro(false);
+          if (state.inIntro && !skipInitialIntro) startIntro(false);
         }
       });
 
@@ -638,15 +661,69 @@
         }
       });
 
-      startIntro(false);
+      if (skipInitialIntro) skipIntro();
+      else startIntro(false);
     } catch (_err) {
       activateFallbackCanvas();
     }
   }
 
+  const notchTrackers = [];
+
+  function syncAllNotchIndicators() {
+    notchTrackers.forEach((fn) => fn(false));
+  }
+
+  function setupNotchDock(groupEl) {
+    const notch = groupEl?.querySelector(".notch-indicator");
+    if (!groupEl || !notch) return;
+    let hoveredBtn = null;
+
+    function positionTo(btn, instant = false) {
+      if (!btn) {
+        notch.style.opacity = "0";
+        return;
+      }
+      if (instant) groupEl.classList.add("no-notch-anim");
+      const centerX = btn.offsetLeft + btn.offsetWidth / 2;
+      const w = notch.offsetWidth || 44;
+      notch.style.transform = `translateX(${Math.round(centerX - w / 2)}px)`;
+      notch.style.opacity = "1";
+      if (instant) {
+        void notch.offsetWidth;
+        groupEl.classList.remove("no-notch-anim");
+      }
+    }
+
+    const sync = (instant = false) => {
+      const target = hoveredBtn || groupEl.querySelector(".seg-btn.active") || groupEl.querySelector(".seg-btn");
+      positionTo(target, instant);
+    };
+    notchTrackers.push(sync);
+
+    groupEl.querySelectorAll(".seg-btn").forEach((btn) => {
+      btn.addEventListener("mouseenter", () => { hoveredBtn = btn; positionTo(btn); });
+      btn.addEventListener("focus", () => { hoveredBtn = btn; positionTo(btn); });
+    });
+    groupEl.addEventListener("mouseleave", () => { hoveredBtn = null; sync(); });
+    groupEl.addEventListener("focusout", (e) => {
+      if (!groupEl.contains(e.relatedTarget)) { hoveredBtn = null; sync(); }
+    });
+
+    const mo = new MutationObserver(() => { if (!hoveredBtn) sync(); });
+    mo.observe(groupEl, { subtree: true, attributes: true, attributeFilter: ["class"] });
+    if (typeof window.ResizeObserver === "function") {
+      new window.ResizeObserver(() => sync(true)).observe(groupEl);
+    }
+    window.requestAnimationFrame(() => sync(true));
+  }
+
   function init(options = {}) {
     state.onSelectPin = options.onSelectPin || null;
     state.onNavigate = options.onNavigate || null;
+
+    setupNotchDock(document.getElementById("mapViewModeGroup"));
+    setupNotchDock(document.getElementById("mapFilterGroup"));
 
     document.getElementById("skipIntroBtn")?.addEventListener("click", skipIntro);
     document.getElementById("replayIntroBtn")?.addEventListener("click", () => startIntro(true));
@@ -675,7 +752,7 @@
       if (state.useFallbackCanvas) drawFallbackScene();
     });
 
-    initRealMap();
+    initRealMap(Boolean(options.skipInitialIntro));
   }
 
   function updateData({ users, batches, demands }) {
@@ -688,10 +765,14 @@
 
   function ensureRunning() {
     if (state.map && !state.useFallbackCanvas) {
-      window.setTimeout(() => state.map && state.map.resize(), 40);
+      window.setTimeout(() => {
+        if (state.map) state.map.resize();
+        syncAllNotchIndicators();
+      }, 40);
       syncMarkers();
     } else if (state.useFallbackCanvas) {
       drawFallbackScene();
+      syncAllNotchIndicators();
     }
   }
 
