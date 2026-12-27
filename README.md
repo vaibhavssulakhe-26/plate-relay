@@ -30,6 +30,30 @@ and `/api/notice` states that the app does not certify food safety.
 
 Authentication is server-side and role-based. Canteen/NGO self-registration starts pending; an admin approves accounts and verifies agency profiles before protected claims. Passwords are Werkzeug-hashed; sessions are opaque server-side tokens in HttpOnly/Secure/SameSite=Lax cookies with CSRF tokens and login rate limiting. Admin accounts are provisioned only by `flask --app app create-admin`. The legacy `X-User-Id` switcher works only in explicit demo mode (`PLATERELAY_DEMO_AUTH=1`), never in production.
 
+## Project Screenshots
+
+The following screenshots are from the Plate Relay application.
+
+### Plate Relay homepage
+![Plate Relay homepage](screenshots/home.png)
+
+The animated introduction homepage for Plate Relay, presenting the surplus-food redistribution mission and the **Open App** entry point into the Map Hub dashboard.
+
+### Our Team / About
+![Our Team / About page](screenshots/about.png)
+
+The About/Our Team page introducing the project team and the purpose of Plate Relay.
+
+### Map Hub dashboard
+![Map Hub dashboard](screenshots/map.png)
+
+The Map Hub's interactive map view, with the relay/dispatch controls used to browse and coordinate surplus-food listings.
+
+### How It Works
+![How It Works page](screenshots/howitworks.png)
+
+The How It Works page explaining Plate Relay's redistribution flow and how users take part.
+
 ## Frontend (Multi-Page Architecture)
 
 Served directly from the Flask app (`static/index.html`, `static/styles.css`, `static/map.js`, `static/app.js`) with synchronized client state and HTML5 History routing across all views (plus `/app` compatibility alias):
@@ -253,6 +277,12 @@ The following AI tools were used during the development of Plate Relay:
 | Hermes | AI-assisted development and technical troubleshooting, where used. |
 
 **Transparency:** AI tools were used to assist development and documentation (including backend modules `clock.py`, `audit.py`, `recovery.py`, `rules.py`, API tests, documentation, and frontend UI work). The project team is responsible for reviewing, understanding, testing and validating the final implementation.
+
+### AI Tools & Development Assistance
+
+Development assistance came from the tools in the table above: ChatGPT for planning, technical guidance and documentation; Google Stitch for UI/UX exploration and design generation where its output remains in the project; Google Antigravity for AI-assisted coding and development; and Hermes for AI-assisted coding and technical troubleshooting, where used. No other AI tool is claimed as used.
+
+All AI-assisted code must be reviewed, understood and tested by the project team before it is considered validated. The team remains responsible for correctness, security and functionality.
 
 ### External Libraries, Frameworks & Assets
 - **Python packages (`requirements.txt`):** Flask (`3.1.3`), Gunicorn (`27.0.1`), pytest (`9.2.0`), and Python standard library `sqlite3`.
