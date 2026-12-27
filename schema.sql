@@ -1,11 +1,13 @@
 CREATE TABLE IF NOT EXISTS users (
     id       INTEGER PRIMARY KEY AUTOINCREMENT,
     name     TEXT NOT NULL,
-    role     TEXT NOT NULL CHECK (role IN ('canteen','agency','admin')),
+    -- canteen = donor organisation, agency = receiver organisation,
+    -- individual = person who can request food and volunteer (cannot post or claim).
+    role     TEXT NOT NULL CHECK (role IN ('canteen','agency','admin','individual')),
     approved INTEGER NOT NULL DEFAULT 0,
     blocked  INTEGER NOT NULL DEFAULT 0,
-    zone     TEXT                       -- mock locality id (zones.py)
-    email    TEXT                       -- unique, case-insensitive; NULL for legacy/demo users
+    zone     TEXT,                      -- mock locality id (zones.py)
+    email    TEXT,                      -- unique, case-insensitive; NULL for legacy/demo users
     password_hash TEXT                  -- Werkzeug hash; never plaintext
 );
 
@@ -133,6 +135,20 @@ CREATE TABLE IF NOT EXISTS demand_requests (
     closed_at  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_demand_open ON demand_requests(status, needed_by);
+
+-- Offers to help (pickup, sorting, delivery) from any approved account. This records
+-- interest only: there is no automatic matching or dispatch.
+CREATE TABLE IF NOT EXISTS volunteer_offers (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL REFERENCES users(id),
+    listing_id  INTEGER REFERENCES listings(id),
+    note        TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','withdrawn')),
+    created_at  TEXT NOT NULL,
+    withdrawn_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_volunteer_user ON volunteer_offers(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_volunteer_listing ON volunteer_offers(listing_id, status);
 -- Server-side auth sessions. The cookie carries an opaque token; only its
 -- SHA-256 hash is stored here, plus a per-session CSRF token.
 CREATE TABLE IF NOT EXISTS sessions (

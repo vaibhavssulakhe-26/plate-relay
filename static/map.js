@@ -45,6 +45,9 @@
     batches: [],
     demands: [],
     introTimer: null,
+    introFlyTimer: null,
+    introFlyToken: 0,
+    introStartedOnce: false,
     orbitRaf: null,
     userInteracting: false,
     inIntro: false,
@@ -116,6 +119,18 @@
     }
     if (overlay) {
       overlay.classList.toggle("hidden-intro", !isIntro);
+    }
+    const onMapPage = /^\/(?:app\/?)?$/.test(window.location.pathname);
+    if (onMapPage) {
+      document.body.classList.add("map-route");
+      document.body.classList.toggle("map-intro-active", isIntro);
+      document.body.classList.toggle("map-intro-settled", !isIntro);
+    } else {
+      document.body.classList.remove("map-intro-active");
+      document.body.classList.add("map-intro-settled");
+    }
+    if (!isIntro) {
+      syncMarkers({ animate: true });
     }
   }
 
@@ -273,7 +288,8 @@
     state.orbitRaf = window.requestAnimationFrame(tick);
   }
 
-  function syncMarkers() {
+  function syncMarkers(options = {}) {
+    const animate = Boolean(options.animate);
     if (state.useFallbackCanvas) {
       drawFallbackScene();
       return;
@@ -293,8 +309,9 @@
     const zoom = map.getZoom();
     state.wasClustered = zoom < CLUSTER_ZOOM_THRESHOLD;
 
-    // On Globe scale, show a single glowing hub cluster beacon so pins never collide horizontally
+    // On Globe scale, show a single glowing hub cluster beacon when settled
     if (zoom < CLUSTER_ZOOM_THRESHOLD) {
+      if (state.inIntro) return;
       const el = document.createElement("button");
       el.type = "button";
       el.className = "ml-globe-cluster";
@@ -311,7 +328,7 @@
     }
 
     const coordsMap = computeUserLngLats();
-    visibleUsers.forEach((u) => {
+    visibleUsers.forEach((u, idx) => {
       const lngLat = coordsMap.get(u.id);
       if (!lngLat) return;
       const isDonor = u.role === "canteen";
@@ -323,25 +340,42 @@
         ? myBatches.length
         : myBatches.length + state.demands.filter((d) => d.agency_id === u.id).length;
 
-      const el = document.createElement("button");
-      el.type = "button";
-      el.className = `ml-pin ${isDonor ? "is-donor" : "is-receiver"} ${urgent ? "is-urgent" : ""} ${u.blocked ? "is-blocked" : ""} ${state.selectedUserId === u.id ? "is-selected" : ""}`;
-      el.setAttribute("aria-label", `${u.name} (${isDonor ? "Donor" : "Receiver"})`);
-      el.innerHTML = `
-        <span class="ml-pin-pulse" aria-hidden="true"></span>
-        <span class="ml-pin-core">${isDonor ? "D" : "R"}</span>
-        <span class="ml-pin-label">${escapeHtml(u.name.split(" ").slice(0, 2).join(" "))}</span>
-        ${count > 0 ? `<span class="ml-pin-count tabular-nums">${count}</span>` : ""}
+      // Outer marker anchor holds ZERO CSS transforms/transitions so MapLibre keeps exact [lng, lat] pinned without lag.
+      const anchorEl = document.createElement("div");
+      anchorEl.className = `ml-pin-anchor ${state.selectedUserId === u.id ? "is-selected" : ""}`;
+      anchorEl.dataset.userId = String(u.id);
+
+      const pinBtn = document.createElement("button");
+      pinBtn.type = "button";
+      pinBtn.className = `ml-pin ${isDonor ? "is-donor" : "is-receiver"} ${urgent ? "is-urgent" : ""} ${u.blocked ? "is-blocked" : ""} ${state.selectedUserId === u.id ? "is-selected" : ""} ${animate ? "is-pop-enter" : ""}`;
+      pinBtn.style.setProperty("--pin-i", String(idx));
+      pinBtn.setAttribute("aria-label", `${u.name} (${isDonor ? "Donor" : "Receiver"})`);
+      pinBtn.innerHTML = `
+        <span class="ml-pin-card">
+          <span class="ml-pin-core">${isDonor ? "D" : "R"}</span>
+          <span class="ml-pin-label">${escapeHtml(u.name.split(" ").slice(0, 2).join(" "))}</span>
+          ${count > 0 ? `<span class="ml-pin-count tabular-nums">${count}</span>` : ""}
+        </span>
+        <span class="ml-pin-stem" aria-hidden="true"></span>
+        <span class="ml-pin-ground" aria-hidden="true">
+          <span class="ml-pin-pulse"></span>
+          <span class="ml-pin-dot"></span>
+        </span>
       `;
-      el.addEventListener("click", (ev) => {
+      pinBtn.addEventListener("click", (ev) => {
         ev.stopPropagation();
         state.selectedUserId = u.id;
-        syncMarkers();
+        document.querySelectorAll(".ml-pin-anchor").forEach((aEl) => {
+          const sel = aEl.dataset.userId === String(u.id);
+          aEl.classList.toggle("is-selected", sel);
+          aEl.querySelector(".ml-pin")?.classList.toggle("is-selected", sel);
+        });
         map.easeTo({ center: lngLat, zoom: Math.max(map.getZoom(), 12.6), padding: desktopPadding(), duration: 600 });
         if (typeof state.onSelectPin === "function") state.onSelectPin(u);
       });
+      anchorEl.appendChild(pinBtn);
 
-      const marker = new window.maplibregl.Marker({ element: el, anchor: "center" })
+      const marker = new window.maplibregl.Marker({ element: anchorEl, anchor: "bottom" })
         .setLngLat(lngLat)
         .addTo(map);
       state.markers.push(marker);
@@ -392,8 +426,14 @@
     }
   }
 
-  function skipIntro() {
+  function clearIntroTimers() {
     clearTimeout(state.introTimer);
+    clearTimeout(state.introFlyTimer);
+    state.introFlyToken += 1;
+  }
+
+  function skipIntro() {
+    clearIntroTimers();
     setIntroUi(false);
     stopGlobeSpin();
     if (state.map && !state.useFallbackCanvas) {
@@ -421,14 +461,27 @@
 
     if (state.useFallbackCanvas || !state.map) {
       setIntroUi(true);
-      clearTimeout(state.introTimer);
-      state.introTimer = setTimeout(() => setIntroUi(false), 1500);
+      clearIntroTimers();
+      const token = state.introFlyToken;
+      state.introTimer = setTimeout(() => {
+        if (state.introFlyToken === token) setIntroUi(false);
+      }, 950);
       return;
     }
 
-    clearTimeout(state.introTimer);
+    clearIntroTimers();
+    const myToken = state.introFlyToken;
     stopGlobeSpin();
     setIntroUi(true);
+
+    // Wait briefly if the initial style hasn't finished loading yet so the globe projection
+    // renders before flying smoothly down to Bengaluru street view.
+    if (!state.styleLoaded && !forceReplay) {
+      state.introTimer = setTimeout(() => {
+        if (state.inIntro && state.introFlyToken === myToken) setIntroUi(false);
+      }, 4200);
+      return;
+    }
 
     state.map.jumpTo({
       center: GLOBE_CENTER,
@@ -438,12 +491,21 @@
       padding: { top: 0, bottom: 0, left: 0, right: 0 },
     });
 
-    window.setTimeout(() => {
-      if (!state.inIntro || !state.map) return;
+    state.introFlyTimer = window.setTimeout(() => {
+      if (!state.inIntro || !state.map || state.introFlyToken !== myToken) return;
       state.viewMode = "street";
       document.querySelectorAll("[data-map-mode]").forEach((b) =>
         b.classList.toggle("active", b.dataset.mapMode === "street")
       );
+      state.map.once("moveend", () => {
+        if (!state.inIntro || state.introFlyToken !== myToken) return;
+        clearTimeout(state.introTimer);
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            if (state.inIntro && state.introFlyToken === myToken) setIntroUi(false);
+          });
+        });
+      });
       state.map.flyTo({
         center: CITY_CENTER,
         zoom: 12.25,
@@ -455,11 +517,11 @@
         speed: 1.2,
         essential: true,
       });
-    }, 180);
+    }, 220);
 
     state.introTimer = setTimeout(() => {
-      setIntroUi(false);
-    }, 2100);
+      if (state.inIntro && state.introFlyToken === myToken) setIntroUi(false);
+    }, 2900);
   }
 
   // ---- Fallback 2D Canvas (when WebGL or external network unreachable) --
@@ -469,8 +531,14 @@
     document.getElementById("realMap")?.classList.add("hidden");
     document.getElementById("mapCanvas")?.classList.remove("hidden");
     document.getElementById("mapPinsLayer")?.classList.remove("hidden");
-    setIntroUi(false);
     drawFallbackScene();
+    clearIntroTimers();
+    const token = state.introFlyToken;
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        if (state.introFlyToken === token) setIntroUi(false);
+      });
+    });
   }
 
   function drawFallbackScene() {
@@ -547,7 +615,7 @@
       map.on("zoom", () => {
         const nowClustered = map.getZoom() < CLUSTER_ZOOM_THRESHOLD;
         if (nowClustered !== state.wasClustered) {
-          syncMarkers();
+          syncMarkers({ animate: !nowClustered });
         }
       });
 
@@ -556,6 +624,10 @@
         applySculpturalStyle(map);
         ensureRelayLayers();
         syncMarkers();
+        if (!state.introStartedOnce) {
+          state.introStartedOnce = true;
+          if (state.inIntro) startIntro(false);
+        }
       });
 
       map.on("error", () => {
@@ -581,7 +653,7 @@
 
     document.querySelectorAll("[data-map-mode]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        clearTimeout(state.introTimer);
+        clearIntroTimers();
         state.userInteracting = false;
         setIntroUi(false);
         setViewMode(btn.dataset.mapMode || "street", false);
@@ -594,7 +666,7 @@
         document.querySelectorAll("[data-pin-filter]").forEach((b) =>
           b.classList.toggle("active", b === btn)
         );
-        syncMarkers();
+        syncMarkers({ animate: true });
       });
     });
 
@@ -611,7 +683,7 @@
     if (Array.isArray(batches)) state.batches = batches;
     if (Array.isArray(demands)) state.demands = demands;
     syncRelayRoutesData();
-    syncMarkers();
+    syncMarkers({ animate: state.markers.length === 0 });
   }
 
   function ensureRunning() {

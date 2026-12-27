@@ -18,8 +18,8 @@ def test_home_serves_animated_intro_page(client):
     text = response.get_data(as_text=True)
     assert "Nourishment" in text
     assert "PlateRelay does not certify food safety." in text
-    assert '<a class="pill-btn" href="/app">Open App</a>' in text
-    assert '<a class="pill-btn primary" id="nav-get-started" href="/app">Get Started</a>' in text
+    assert "Open App" not in text
+    assert '<a class="pill-btn primary" id="nav-get-started" href="/get-started">Get Started</a>' in text
 
 
 def test_multipage_dashboard_routes_serve_shell(client):
@@ -70,18 +70,19 @@ def test_story_serves_scroll_homepage(client):
     text = response.get_data(as_text=True)
     assert "Nourishment" in text
     assert "PlateRelay does not certify food safety." in text
-    assert '<a class="pill-btn" href="/app">Open App</a>' in text
-    assert '<a class="pill-btn primary" id="nav-get-started" href="/app">Get Started</a>' in text
-    assert "onclick=\"location.href='/app'\">Get Started</button>" in text
-    assert "navTo(4)\">Get Started" not in text
+    assert "Open App" not in text
+    assert '<a class="pill-btn primary" id="nav-get-started" href="/get-started">Get Started</a>' in text
+    # Get Started lives in the top bar only; the dock has no Get Started button.
+    dock = text[text.index('class="journey-dock"'):]
+    assert ">Get Started</button>" not in dock[:dock.index("</nav>")]
 
 
 def test_story_sections_team_and_generic_labels(client):
     text = client.get("/story").get_data(as_text=True)
-    # Dock order: Home, How It Works, Impact, Get Started, About (About last).
+    # Dock order: Home, How It Works, Impact, About (About last).
     dock = text[text.index('class="journey-dock"'):]
     dock = dock[:dock.index("</nav>")]
-    labels = ["Home", "How It Works", "Impact", "Get Started", "About"]
+    labels = ["Home", "How It Works", "Impact", "About"]
     positions = [dock.index(f">{label}</button>") for label in labels]
     assert positions == sorted(positions)
     # About section: Our Team with GitHub links only.
@@ -110,7 +111,7 @@ def test_story_sections_team_and_generic_labels(client):
 
 
 def test_placeholder_pages_are_labelled(client):
-    for path in ("/how-it-works", "/impact", "/about", "/get-started"):
+    for path in ("/how-it-works", "/impact", "/about"):
         response = client.get(path)
         assert response.status_code == 200
         assert "page in progress" in response.get_data(as_text=True).lower()
@@ -131,9 +132,25 @@ def test_static_assets_are_served(client):
     map_js = client.get("/static/map.js").get_data(as_text=True)
     assert "openfreemap.org" in map_js
     assert 'type: "globe"' in map_js
+    assert 'once("moveend"' in map_js
+    assert "map-intro-active" in map_js
+    assert "ml-pin-anchor" in map_js
+    assert "ml-pin-dot" in map_js
+    assert "is-pop-enter" in map_js
+    assert ".hud-left .hud-card" in css
+    assert "translateX(-84px)" in css
+    assert "body.map-route.map-intro-active .pr-header-wrap" in css
+    assert "body.map-route.map-intro-active .sim-dock-wrap" in css
+    assert "pinPopUp" in css
+    assert "0.3s" in css
+    app_html = client.get("/app").get_data(as_text=True)
+    assert 'class="map-hub-stage is-intro"' in app_html
+    assert "map-intro-active" in app_html
     assert client.get("/static/favicon.svg").status_code == 200
 
     js = client.get("/static/app.js").get_data(as_text=True)
+    assert "options.promptAuth" in js
+    assert "/api/directory-counts" in js
     for token in (
         "/api/my/listings",
         "/api/batches",
@@ -211,4 +228,35 @@ def test_info_buttons_work_on_tap(client):
 def test_story_has_no_stale_plate_copy(client):
     text = client.get("/story").get_data(as_text=True)
     assert "tilt the stoneware plate" not in text
-    assert "Watch the canteen pack the batch and post it." in text
+    # The chapter 2 portion-tag card (sliders and chips) was removed.
+    for gone in ("Living Portion Tag", 'id="ctrl-portions"', 'id="meal-chips"', "plateState"):
+        assert gone not in text
+
+
+def test_story_route_beats_and_repo_link(client):
+    text = client.get("/story").get_data(as_text=True)
+    assert "routeCurve" in text and "CatmullRomCurve3" in text
+    for beat in ("'Expired food is binned'", "'PlateRelay HQ'", "'Surplus to plates, not bins.'", "makePerson"):
+        assert beat in text
+    assert 'href="https://github.com/vaibhavssulakhe-26/plate-relay"' in text
+    assert "onlyboys" not in text.lower()
+
+
+def test_get_started_offers_signup_signin_and_three_paths(client):
+    r = client.get("/get-started")
+    assert r.status_code == 200
+    text = r.get_data(as_text=True)
+    for marker in ('data-mode="signup"', 'data-mode="signin"', 'data-path="organization"',
+                   'data-path="individual"', 'data-role="canteen"', 'data-role="agency"',
+                   "/api/register", "/api/login", "does not certify food safety",
+                   "Money donations", "Not supported"):
+        assert marker in text
+    assert "page in progress" not in text.lower()
+
+
+def test_register_forms_offer_individual_accounts(client):
+    for path in ("/app",):
+        text = client.get(path).get_data(as_text=True)
+        assert '<option value="individual">' in text and 'href="/get-started"' in text
+    js = client.get("/static/app.js").get_data(as_text=True)
+    assert "/api/volunteer" in js and "withdrawVolunteerOffer" in js

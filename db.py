@@ -34,6 +34,49 @@ def connect(path):
     return conn
 
 
+USER_COLUMNS = ("id", "name", "role", "approved", "blocked", "zone", "email", "password_hash")
+
+
+def _allow_individual_role(conn):
+    """Rebuild the users table once so its role CHECK also allows 'individual'.
+
+    SQLite cannot alter a CHECK constraint, so this follows SQLite's documented
+    table-rebuild procedure: foreign keys off, copy rows (ids kept), swap tables,
+    verify foreign keys, all inside one transaction. Runs only on older databases.
+    """
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").fetchone()
+    if row is None or "'individual'" in row["sql"]:
+        return
+    existing = {r["name"] for r in conn.execute("PRAGMA table_info(users)")}
+    cols = ", ".join(c for c in USER_COLUMNS if c in existing)
+    conn.commit()
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.execute("PRAGMA legacy_alter_table = ON")  # do not re-parse triggers mid-swap
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(
+            "CREATE TABLE users_new ("
+            " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " name TEXT NOT NULL,"
+            " role TEXT NOT NULL CHECK (role IN ('canteen','agency','admin','individual')),"
+            " approved INTEGER NOT NULL DEFAULT 0,"
+            " blocked INTEGER NOT NULL DEFAULT 0,"
+            " zone TEXT, email TEXT, password_hash TEXT)")
+        conn.execute(f"INSERT INTO users_new ({cols}) SELECT {cols} FROM users")
+        conn.execute("DROP TABLE users")
+        conn.execute("ALTER TABLE users_new RENAME TO users")
+        broken = conn.execute("PRAGMA foreign_key_check").fetchall()
+        if broken:
+            raise RuntimeError(f"users rebuild would break {len(broken)} foreign key(s)")
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.execute("PRAGMA legacy_alter_table = OFF")
+        conn.execute("PRAGMA foreign_keys = ON")
+
+
 def init_db(path):
     conn = connect(path)
     # WAL is persistent in the database file. Enable it before any DDL/DML so
@@ -101,6 +144,7 @@ def init_db(path):
         conn.execute("ALTER TABLE users ADD COLUMN email TEXT")
     if "password_hash" not in user_columns:
         conn.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
+    _allow_individual_role(conn)
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE)")
     backfill_zones(conn)
     # Any later insert without a zone (seed presets, old code paths) gets the canteen's zone.

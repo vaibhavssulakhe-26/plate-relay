@@ -13,7 +13,11 @@ validation (400). Codes: 400 invalid input, 401 missing/unknown user,
 
 ## Authentication
 
-- `POST /api/register` `{name,email,password,role: canteen|agency}` → `201` pending; `admin` → `400`; duplicate email (case-insensitive) → `409`.
+- `POST /api/register` `{name,email,password,role: canteen|agency|individual}` → `201` pending admin approval; `admin` → `400`; duplicate email (case-insensitive) → `409`.
+  - **Account types:** `canteen` = donor organisation (posts surplus), `agency` = receiver organisation
+    (claims listings), `individual` = a person who can browse listings, post food requests and offer to volunteer.
+    Individuals cannot post or claim listings (`403`). The Get Started page (`/get-started`) maps
+    "Organization → Donor / Receiver" and "Individual" onto these roles.
 - `POST /api/login` `{email,password}` → `200 {user, profile, csrf_token, demo_mode}` plus session cookie; `401` bad credentials, `403` blocked/unapproved-for-operation, `429` lockout.
 - `POST /api/logout` → `200`, revokes the server-side session.
 - `GET /api/me` → `{user, profile, csrf_token, demo_mode}` (`401` anonymous).
@@ -274,6 +278,7 @@ Requires `X-User-Id`. Never includes another user's pickup code.
 - **Agency:** one entry per claim it made, with full listing details plus
   `claim_id`, `claim_status` (`active`, `collected`, `missed`, `cancelled`) and its own `pickup_code`.
 - **Admin:** all listings with `claimed_by_name`; no codes.
+- **Individual:** always `[]` (individuals neither post nor claim).
 ```json
 [
   {"id": 1, "food_name": "Vegetable biryani", "status": "claimed",
@@ -301,11 +306,13 @@ Event types: `listing_created`, `claimed`, `collected`, `missed`, `released`,
 `cancelled`, `listing_expired`, `user_approved`, `user_blocked`.
 `pickup_code` appears in `claims` only for the claiming agency.
 
-## Demand tags
-Agencies post what they need. **No auto-matching**: canteens read them and decide.
+## Demand tags (food requests)
+Receivers post what they need: approved agencies **and approved individuals**. **No auto-matching**:
+canteens read them and decide. Canteens cannot post requests.
 
 ### POST /api/demand
-Approved, unblocked agency only (`403` otherwise).
+Approved, unblocked agency or individual only (`403` otherwise). `agency_id` holds the
+requester's user id for both, and responses include `requester_role` (`agency` or `individual`).
 ```json
 {"quantity": 40, "unit": "plates", "diet": "veg", "zone": "admin-block",
  "needed_by": "2026-12-27T19:00:00+05:30"}
@@ -322,13 +329,30 @@ Approved, unblocked agency only (`403` otherwise).
 ```
 
 ### POST /api/demand/{id}/close
-The approved agency that created it. `200` returns it with `status: "closed"`.
+The approved agency or individual that created it. `200` returns it with `status: "closed"`.
 `403` not yours, `404` unknown, `409` already closed.
 
 ### GET /api/demand
-Canteens, agencies and admins (`X-User-Id` required). Returns **open** requests whose
+Canteens, agencies, individuals and admins (signed in). Returns **open** requests whose
 `needed_by` is still in the future (expired ones are hidden), earliest `needed_by` first.
 Accepts the same `?zone=&scope=local|region` filter as `GET /api/listings`.
+
+## Volunteer offers
+Any approved canteen, agency or individual can offer to help (pickup, sorting, delivery).
+This **records interest only**: there is no automatic matching, dispatch or notification yet.
+Monetary donations are **not supported** by PlateRelay.
+
+### POST /api/volunteer
+`{"note": "Can help carry trays at 7 pm", "listing_id": 12}` (`listing_id` optional; the listing must be
+`available` or `claimed`). `201` returns the offer. `400` bad note (1-280 chars) or listing,
+`403` not approved, `409` an open offer for that listing already exists. Logged as `volunteer_offered`.
+
+### GET /api/volunteer
+Admin: all offers. Canteen: its own offers plus open offers on its listings. Others: their own offers.
+Each offer: `{id, user_id, user_name, user_role, listing_id, note, status: open|withdrawn, created_at, withdrawn_at}`.
+
+### POST /api/volunteer/{id}/withdraw
+Owner only (`403` otherwise); `409` if already withdrawn.
 
 ## Verification profiles
 Canteens (donors) and agencies (receivers) each have one profile. Verification

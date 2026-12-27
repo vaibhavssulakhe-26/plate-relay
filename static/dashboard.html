@@ -495,7 +495,7 @@
       <div class="section-header">
         <div>
           <h2 id="authModalHeading">Sign in to PlateRelay</h2>
-          <p class="muted">Canteen and NGO accounts are approved by an admin. Admin accounts are provisioned by a server-side CLI.</p>
+          <p class="muted">Donor, receiver and individual accounts are approved by an admin. Admin accounts are provisioned by a server-side CLI. New here? <a href="/get-started">Choose your account type</a>.</p>
         </div>
         <button type="button" id="authCloseBtn" class="btn secondary btn-sm">Close</button>
       </div>
@@ -525,8 +525,9 @@
         </label>
         <label>Account type
           <select id="regRole">
-            <option value="canteen">Canteen</option>
-            <option value="agency">NGO / Non-profit</option>
+            <option value="canteen">Organization · Donor (canteen, caterer, foundation)</option>
+            <option value="agency">Organization · Receiver (NGO, shelter, orphanage)</option>
+            <option value="individual">Individual (request food, volunteer)</option>
           </select>
         </label>
         <button type="submit" class="btn primary btn-lg">Submit registration</button>

@@ -220,8 +220,9 @@ def validate_registration(name, email, password, role):
         if password.strip() == "":
             errors["password"] = "must not be blank"
 
-    if role not in ("canteen", "agency"):
+    if role not in ("canteen", "agency", "individual"):
         # Public registration must never be able to create an admin.
-        errors["role"] = "must be 'canteen' or 'agency' (admin accounts are provisioned separately)"
+        errors["role"] = ("must be 'canteen' (donor organisation), 'agency' (receiver organisation) or "
+                          "'individual' (admin accounts are provisioned separately)")
 
     return clean_name, clean_email, password, role, errors

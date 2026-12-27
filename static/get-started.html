@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Get Started — Plate Relay</title>
+  <meta name="description" content="Sign up or sign in to Plate Relay as a donor organisation, a receiver organisation or an individual." />
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    .gs-wrap { max-width: 760px; margin: 0 auto; padding: 18px 16px 48px; }
+    .gs-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 18px; }
+    .gs-title { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; margin: 6px 0 4px; }
+    .gs-step { margin-top: 16px; }
+    .gs-step-label { font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+    .gs-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .gs-choice { text-align: left; padding: 14px 16px; border-radius: var(--radius-md); border: 1px solid var(--green-border); background: var(--glass-strong); cursor: pointer; font: inherit; color: var(--ink); transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+    .gs-choice:hover { border-color: var(--green-border-strong); }
+    .gs-choice[aria-pressed="true"] { border-color: var(--green); box-shadow: 0 0 0 2px var(--green-soft); }
+    .gs-choice strong { display: block; font-size: 0.95rem; margin-bottom: 3px; }
+    .gs-choice span { font-size: 0.78rem; color: var(--muted); line-height: 1.4; }
+    .gs-form { margin-top: 14px; }
+    .gs-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; font-weight: 600; color: var(--ink-secondary); }
+    .gs-form input { padding: 9px 11px; border-radius: var(--radius-sm); border: 1px solid var(--border-neutral); font: inherit; font-weight: 400; }
+    .gs-msg { margin-top: 10px; font-size: 0.82rem; }
+    .gs-msg.ok { color: var(--green-deep); }
+    .gs-msg.err { color: var(--dot-crimson); }
+    .gs-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: 6px; }
+    .gs-table th, .gs-table td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border-neutral); vertical-align: top; }
+    .gs-table th { font-weight: 600; color: var(--ink-secondary); }
+    .gs-foot { margin-top: 18px; font-size: 0.78rem; color: var(--muted); line-height: 1.5; }
+    .hidden { display: none !important; }
+    @media (max-width: 520px) {
+      .gs-choices { grid-template-columns: 1fr; }
+      .gs-table { font-size: 0.74rem; }
+    }
+  </style>
+</head>
+<body>
+  <main class="gs-wrap">
+    <div class="gs-top">
+      <a class="pr-brand" href="/">
+        <span class="pr-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16h18" /><path d="M5 16a7 7 0 0 1 14 0" /><path d="M12 6v3" /></svg>
+        </span>
+        <span class="pr-brand-name">Plate Relay</span>
+      </a>
+      <a class="btn secondary btn-sm" href="/app">Open the app without an account</a>
+    </div>
+
+    <section class="card glass-panel">
+      <h1 class="gs-title">Get started</h1>
+      <p class="muted">PlateRelay coordinates handovers only. It does not certify food safety. Sample / mock data.</p>
+      <p id="gsDemoNote" class="muted hidden">This server is running in demo mode, so the app also lets you switch between demo roles.</p>
+
+      <div class="gs-step">
+        <div class="gs-step-label">Step 1 · Account</div>
+        <div class="gs-choices" role="group" aria-label="Sign up or sign in">
+          <button type="button" class="gs-choice" data-mode="signup" aria-pressed="true"><strong>Sign up</strong><span>Create a new account. An admin approves it before you can act.</span></button>
+          <button type="button" class="gs-choice" data-mode="signin" aria-pressed="false"><strong>Sign in</strong><span>Already have an account? Sign in with your email.</span></button>
+        </div>
+      </div>
+
+      <div class="gs-step">
+        <div class="gs-step-label">Step 2 · Who are you?</div>
+        <div class="gs-choices" role="group" aria-label="Account path">
+          <button type="button" class="gs-choice" data-path="organization" aria-pressed="false"><strong>Organization</strong><span>A canteen, caterer or foundation with surplus, or an NGO, shelter or orphanage receiving food.</span></button>
+          <button type="button" class="gs-choice" data-path="individual" aria-pressed="false"><strong>Individual</strong><span>A person who wants to request food or volunteer. Individuals receive; they don't post or claim batches.</span></button>
+        </div>
+      </div>
+
+      <div class="gs-step hidden" id="gsOrgStep">
+        <div class="gs-step-label">Step 3 · Organization type</div>
+        <div class="gs-choices" role="group" aria-label="Organization type">
+          <button type="button" class="gs-choice" data-role="canteen" aria-pressed="false"><strong>Donor · Surplus provider</strong><span>Post surplus listings with a pickup window and safety checklist.</span></button>
+          <button type="button" class="gs-choice" data-role="agency" aria-pressed="false"><strong>Receiver · Relief agency</strong><span>Claim batches (one agency per batch), collect with a pickup code, and post food requests.</span></button>
+        </div>
+      </div>
+
+      <form id="gsForm" class="gs-form stack hidden" novalidate>
+        <div class="gs-step-label" id="gsFormLabel">Your details</div>
+        <label id="gsNameRow">Name <span class="muted" id="gsNameHint"></span>
+          <input type="text" id="gsName" maxlength="100" autocomplete="organization" />
+        </label>
+        <label>Email
+          <input type="email" id="gsEmail" autocomplete="email" required />
+        </label>
+        <label>Password <span class="muted" id="gsPassHint">(8+ characters)</span>
+          <input type="password" id="gsPassword" autocomplete="new-password" required />
+        </label>
+        <button type="submit" class="btn primary btn-lg" id="gsSubmit">Create account</button>
+        <div id="gsMsg" class="gs-msg" role="status" aria-live="polite"></div>
+      </form>
+    </section>
+
+    <section class="card glass-panel" style="margin-top:14px;">
+      <h2 style="font-size:1rem;">What each account can do</h2>
+      <table class="gs-table">
+        <thead><tr><th>Action</th><th>Donor org</th><th>Receiver org</th><th>Individual</th></tr></thead>
+        <tbody>
+          <tr><td>Browse open listings</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+          <tr><td>Post surplus listings</td><td>Yes</td><td>No</td><td>No</td></tr>
+          <tr><td>Claim a batch (single claim lock, 4-digit pickup code)</td><td>No</td><td>Yes, after profile review</td><td>No</td></tr>
+          <tr><td>Post a food request</td><td>No</td><td>Yes</td><td>Yes</td></tr>
+          <tr><td>Offer to volunteer (recorded; no automatic matching)</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+          <tr><td>Money donations</td><td colspan="3">Not supported in PlateRelay</td></tr>
+        </tbody>
+      </table>
+      <p class="gs-foot">Admin approval is a manual check of the details you typed, not a government verification. PlateRelay does not certify food safety.</p>
+    </section>
+  </main>
+
+  <script>
+  (function () {
+    'use strict';
+    var state = { mode: 'signup', path: null, role: null };
+    var form = document.getElementById('gsForm');
+    var msg = document.getElementById('gsMsg');
+    var homeFor = { canteen: '/donor', agency: '/receiver', individual: '/receiver', admin: '/app' };
+    var roleLabel = { canteen: 'Donor organisation', agency: 'Receiver organisation', individual: 'Individual', admin: 'Admin' };
+
+    function press(group, attr, value) {
+      document.querySelectorAll('[' + attr + ']').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute(attr) === value)); });
+    }
+    function setMsg(text, kind) { msg.textContent = text || ''; msg.className = 'gs-msg' + (kind ? ' ' + kind : ''); }
+
+    function render() {
+      var orgStep = document.getElementById('gsOrgStep');
+      orgStep.classList.toggle('hidden', state.path !== 'organization');
+      if (state.path === 'individual') state.role = 'individual';
+      if (state.path === 'organization' && state.role === 'individual') state.role = null;
+      var ready = state.mode === 'signin' ? !!state.path && (state.path === 'individual' || !!state.role) : !!state.role;
+      form.classList.toggle('hidden', !ready);
+      var signup = state.mode === 'signup';
+      document.getElementById('gsNameRow').classList.toggle('hidden', !signup);
+      document.getElementById('gsPassHint').textContent = signup ? '(8+ characters)' : '';
+      document.getElementById('gsPassword').setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
+      document.getElementById('gsNameHint').textContent = state.role === 'individual' ? '(your name)' : '(organisation name)';
+      var label = (roleLabel[state.role] || 'member').toLowerCase();
+      var article = /^[aeiou]/.test(label) ? 'an ' : 'a ';
+      document.getElementById('gsFormLabel').textContent = (signup ? 'Create ' : 'Sign in as ') + article + label + (signup ? ' account' : '');
+      document.getElementById('gsSubmit').textContent = signup ? 'Create account' : 'Sign in';
+    }
+
+    document.querySelectorAll('[data-mode]').forEach(function (b) {
+      b.addEventListener('click', function () { state.mode = b.dataset.mode; press(null, 'data-mode', state.mode); setMsg(''); render(); });
+    });
+    document.querySelectorAll('[data-path]').forEach(function (b) {
+      b.addEventListener('click', function () { state.path = b.dataset.path; press(null, 'data-path', state.path); setMsg(''); render(); });
+    });
+    document.querySelectorAll('[data-role]').forEach(function (b) {
+      b.addEventListener('click', function () { state.role = b.dataset.role; press(null, 'data-role', state.role); setMsg(''); render(); });
+    });
+
+    function describe(err, body) {
+      if (body && body.fields) {
+        return Object.keys(body.fields).map(function (k) { return k + ': ' + body.fields[k]; }).join(' · ');
+      }
+      return (body && body.error) || err || 'Something went wrong. Please try again.';
+    }
+
+    async function postJson(path, payload) {
+      var r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(payload) });
+      var body = null;
+      try { body = await r.json(); } catch (e) { body = null; }
+      return { ok: r.ok, status: r.status, body: body };
+    }
+
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var email = document.getElementById('gsEmail').value.trim();
+      var password = document.getElementById('gsPassword').value;
+      var submit = document.getElementById('gsSubmit');
+      submit.disabled = true;
+      setMsg(state.mode === 'signup' ? 'Creating your account...' : 'Signing in...');
+      try {
+        if (state.mode === 'signup') {
+          var res = await postJson('/api/register', { name: document.getElementById('gsName').value.trim(), email: email, password: password, role: state.role });
+          if (!res.ok) { setMsg(describe('Could not create the account.', res.body), 'err'); return; }
+          setMsg('Account created and waiting for admin approval. You can sign in now; posting, claiming, requests and volunteering unlock once an admin approves you.', 'ok');
+          state.mode = 'signin'; press(null, 'data-mode', 'signin'); render();
+          document.getElementById('gsPassword').value = '';
+        } else {
+          var r2 = await postJson('/api/login', { email: email, password: password });
+          if (!r2.ok) {
+            setMsg(r2.status === 429 ? 'Too many attempts. Please wait a few minutes and try again.' : describe('Could not sign in.', r2.body), 'err');
+            return;
+          }
+          var role = r2.body && r2.body.user && r2.body.user.role;
+          var note = role && state.role && role !== state.role ? ' (this is a ' + roleLabel[role].toLowerCase() + ' account)' : '';
+          setMsg('Signed in' + note + '. Opening your dashboard...', 'ok');
+          window.location.assign(homeFor[role] || '/app');
+        }
+      } catch (err) {
+        setMsg('Could not reach the server. Check your connection and try again.', 'err');
+      } finally {
+        submit.disabled = false;
+      }
+    });
+
+    fetch('/api/auth/status', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (s) {
+      if (s && s.demo_mode) document.getElementById('gsDemoNote').classList.remove('hidden');
+    }).catch(function () {});
+    render();
+  })();
+  </script>
+</body>
+</html>
