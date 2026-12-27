@@ -715,6 +715,9 @@ a { color: inherit; }
 .photo-capture-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .photo-video, .photo-preview { width: 100%; max-width: 420px; max-height: 260px; object-fit: cover; border-radius: var(--radius-md); border: 1px solid var(--green-border); background: #0F172A; }
 .photo-capture-note { font-size: 0.72rem; line-height: 1.4; }
+.volunteer-inline { margin-top: 10px; }
+.volunteer-inline summary { cursor: pointer; font-size: 0.8rem; font-weight: 600; color: var(--green); }
+.volunteer-inline textarea, #volunteerForm textarea { width: 100%; margin-top: 6px; }
 .capture-meta { font-size: 0.74rem; color: var(--muted); margin: -4px 0 10px; }
 
 /* ---- Batch Inspector (/batches/[id]) --------------------------------- */

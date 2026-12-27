@@ -1034,7 +1034,7 @@
         const isOwner = currentUser?.role === "canteen" && currentUser?.id === l.canteen_id;
         const canFlag = (isOwner || currentUser?.role === "admin") && ["available", "claimed"].includes(l.status) && !l.flagged_unsafe;
         const claimLocked = Boolean(l.claiming_locked || uw.expired || l.status !== "available");
-        const canRace = l.status === "available" && !claimLocked && (simClock.simulationMode || currentUser?.role === "admin");
+        const canRace = l.status === "available" && !claimLocked && (simClock.simulationMode || currentUser?.role === "admin") && ["admin", "canteen", "agency"].includes(currentUser?.role);
         const matched = matchingDemandsForBatch(l);
         const heldHrs = Math.floor(uw.holdingMins / 60);
         const heldRem = uw.holdingMins % 60;
@@ -1200,7 +1200,7 @@
               ${batch.my_pickup_code ? kvRow("Your Code", `<span class="pickup-code">${escapeHtml(batch.my_pickup_code)}</span>`) : ""}
             </div>
             <div class="card-actions" style="margin-top:8px;">
-              ${batch.status === "available" && !claimLocked ? `<button type="button" class="btn secondary btn-sm" data-tip="Simulate 2 competing agencies racing" onclick="simulateCompetingRace(${batch.id})">${UI_ICONS.race} <span>Simulate Race</span></button>` : ""}
+              ${batch.status === "available" && !claimLocked && ["admin", "canteen", "agency"].includes(currentUser?.role) ? `<button type="button" class="btn secondary btn-sm" data-tip="Simulate 2 competing agencies racing" onclick="simulateCompetingRace(${batch.id})">${UI_ICONS.race} <span>Simulate Race</span></button>` : ""}
               ${isCollected ? `<button type="button" class="btn primary btn-sm" data-tip="Open handover receipt" onclick="openReceiptModal(${batch.id})">${UI_ICONS.receipt} <span>Receipt</span></button>` : ""}
             </div>
           </section>
@@ -1235,6 +1235,19 @@
               </div>
             ` : ""}
 
+            ${canVolunteer() && ["available", "claimed"].includes(batch.status) && !batch.flagged_unsafe ? `
+              <details class="volunteer-inline">
+                <summary>Offer to help with this batch</summary>
+                <textarea id="inspectorVolunteerNote" maxlength="280" rows="2" placeholder="e.g. I can help carry trays at the pickup time"></textarea>
+                <div class="form-inline-actions">
+                  <button type="button" class="btn secondary btn-sm" onclick="offerHelpForListing(${batch.id})">Offer to help</button>
+                  <span id="inspectorVolunteerMsg" class="muted" role="status"></span>
+                </div>
+                <p class="muted">Records your offer for the canteen to see; no automatic matching.</p>
+              </details>
+            ` : ""}
+            ${isOwner ? `<div id="inspectorVolunteerOffers" class="stack" data-listing="${batch.id}"></div>` : ""}
+
             <div class="card-actions" style="margin-top:8px;">
               ${isOwner && batch.status === "available" ? `<button type="button" class="icon-btn-sm" aria-label="Cancel Listing" data-tip="Cancel unclaimed batch" onclick="cancelListing(${batch.id})">${UI_ICONS.cancel}</button>` : ""}
               ${(isOwner || isAdmin) && ["available", "claimed"].includes(batch.status) && !batch.flagged_unsafe ? `<button type="button" class="icon-btn-sm" aria-label="Flag Unsafe" data-tip="Flag & remove unsafe/spoiled batch" onclick="openFlagUnsafeModal(${batch.id})">${UI_ICONS.flag}</button>` : ""}
@@ -1252,6 +1265,16 @@
           </div>
         </section>
       `;
+
+      const offersEl = document.getElementById("inspectorVolunteerOffers");
+      if (offersEl) {
+        api("/api/volunteer").then((offers) => {
+          const here = offers.filter((o) => o.listing_id === batch.id && o.status === "open");
+          offersEl.innerHTML = here.length
+            ? `<h4 class="muted" style="margin:8px 0 2px;">Offers to help (${here.length})</h4>` + here.map((o) => `<div class="row-card"><div><strong>${escapeHtml(o.user_name)}</strong> <span class="badge neutral">${escapeHtml(humanize(o.user_role))}</span><div class="muted">${escapeHtml(o.note)}</div></div></div>`).join("")
+            : "";
+        }).catch(() => { offersEl.innerHTML = ""; });
+      }
 
       document.querySelectorAll(".inspector-claim-check").forEach((cb) => {
         cb.addEventListener("change", () => {
@@ -1321,13 +1344,14 @@
     if (!isCanteenOrAdmin) {
       notice.classList.remove("hidden");
       notice.innerHTML = `
-        <span>Currently acting as <strong>${escapeHtml(currentUser?.name || "Visitor")} (${escapeHtml(humanize(currentUser?.role || ""))})</strong>. Switch to a Donor Canteen to publish surplus or confirm handovers.</span>
-        <button type="button" class="btn primary btn-sm" onclick="switchDemoUserByRole('canteen')">Switch to Central Canteen</button>
+        <span>Currently acting as <strong>${escapeHtml(currentUser?.name || "Visitor")} (${escapeHtml(humanize(currentUser?.role || ""))})</strong>. ${authMode === "demo" ? "Switch to a Donor Canteen to publish surplus or confirm handovers." : "Only donor organisation accounts publish surplus or confirm handovers."}</span>
+        ${authMode === "demo" ? `<button type="button" class="btn primary btn-sm" onclick="switchDemoUserByRole('canteen')">Switch to Central Canteen</button>` : ""}
       `;
     } else {
       notice.classList.add("hidden");
     }
-    actions.innerHTML = `<button type="button" class="btn secondary btn-sm" onclick="switchDemoUserByRole('admin')">Switch to Admin</button>`;
+    // Demo-only role switching; with real accounts these buttons could never work, so they are hidden.
+    actions.innerHTML = authMode === "demo" ? `<button type="button" class="btn secondary btn-sm" onclick="switchDemoUserByRole('admin')">Switch to Admin</button>` : "";
   }
 
   function prefillPostWindow() {
@@ -1382,34 +1406,103 @@
     const notice = document.getElementById("receiverRoleNotice");
     if (!notice) return;
     const isAgency = currentUser?.role === "agency";
-    if (!isAgency) {
+    const isIndividual = currentUser?.role === "individual";
+    // Receivers (agencies and individuals) can post food requests; only agencies claim batches.
+    const canRequest = (isAgency || isIndividual) && currentUser?.approved && !currentUser?.blocked;
+    if (isIndividual) {
+      notice.classList.remove("hidden");
+      notice.innerHTML = currentUser.approved
+        ? `<span>Signed in as an <strong>individual</strong>. You can post food requests and offer to help. Claiming batches is for receiver organisations.</span>`
+        : `<span>Your individual account is <strong>pending admin approval</strong>. Requests and volunteer offers unlock once approved.</span>`;
+    } else if (!isAgency) {
       notice.classList.remove("hidden");
       notice.innerHTML = `
-        <span>Currently acting as <strong>${escapeHtml(currentUser?.name || "Visitor")} (${escapeHtml(humanize(currentUser?.role || ""))})</strong>. Switch to a Verified Receiver NGO to broadcast demands or claim surplus.</span>
-        <button type="button" class="btn primary btn-sm" onclick="switchDemoUserByRole('agency')">Switch to Helping Hands NGO</button>
+        <span>Currently acting as <strong>${escapeHtml(currentUser?.name || "Visitor")} (${escapeHtml(humanize(currentUser?.role || ""))})</strong>. ${authMode === "demo" ? "Switch to a Verified Receiver NGO to broadcast demands or claim surplus." : "Receiver organisations claim surplus; receivers and individuals post food requests."}</span>
+        ${authMode === "demo" ? `<button type="button" class="btn primary btn-sm" onclick="switchDemoUserByRole('agency')">Switch to Helping Hands NGO</button>` : ""}
       `;
     } else {
       notice.classList.add("hidden");
     }
     const formCard = document.getElementById("demandFormCard");
-    if (formCard) formCard.querySelectorAll("input, select, button").forEach((el) => (el.disabled = !isAgency));
+    if (formCard) formCard.querySelectorAll("input, select, button").forEach((el) => (el.disabled = !canRequest));
+    renderVolunteerSection();
   }
+
+  // ---- Volunteer offers (interest only; no matching or dispatch) ---------
+  function canVolunteer() {
+    return ["canteen", "agency", "individual"].includes(currentUser?.role) && currentUser?.approved && !currentUser?.blocked;
+  }
+
+  async function renderVolunteerSection() {
+    const card = document.getElementById("volunteerCard");
+    const listEl = document.getElementById("volunteerList");
+    if (!card || !listEl) return;
+    const allowed = canVolunteer();
+    document.querySelectorAll("#volunteerForm textarea, #volunteerForm button").forEach((el) => { el.disabled = !allowed; });
+    if (!currentUser || currentUser.role === "admin") { listEl.innerHTML = ""; return; }
+    if (!allowed) { listEl.innerHTML = emptyState("Volunteering unlocks after admin approval"); return; }
+    try {
+      const offers = await api("/api/volunteer");
+      const mine = offers.filter((o) => o.user_id === currentUser.id);
+      listEl.innerHTML = mine.length ? mine.map((o) => `
+        <div class="row-card">
+          <div>
+            <strong>${escapeHtml(o.note)}</strong>
+            <div class="muted">${o.listing_id ? `For ${escapeHtml(listingLabel(o.listing_id))} · ` : "General offer · "}${escapeHtml(humanize(o.status))} · ${fmtDate(o.created_at)}</div>
+          </div>
+          ${o.status === "open" ? `<button type="button" class="btn secondary btn-sm" onclick="withdrawVolunteerOffer(${o.id})">Withdraw</button>` : ""}
+        </div>`).join("") : emptyState("No offers yet");
+    } catch (err) {
+      listEl.innerHTML = errorState(err, "volunteer offers");
+    }
+  }
+
+  async function submitVolunteerOffer(note, listingId, msgEl) {
+    try {
+      await api("/api/volunteer", { method: "POST", body: JSON.stringify({ note, ...(listingId ? { listing_id: listingId } : {}) }) });
+      if (msgEl) msgEl.textContent = "Thanks, your offer is recorded.";
+      showToast("Offer to help recorded.");
+      await renderVolunteerSection();
+      return true;
+    } catch (err) {
+      if (msgEl) msgEl.textContent = friendlyError(err);
+      return false;
+    }
+  }
+
+  window.withdrawVolunteerOffer = async (id) => {
+    try {
+      await api(`/api/volunteer/${id}/withdraw`, { method: "POST" });
+      showToast("Offer withdrawn.");
+      await renderVolunteerSection();
+    } catch (err) {
+      showToast(friendlyError(err), true);
+    }
+  };
+
+  window.offerHelpForListing = async (lid) => {
+    const note = document.getElementById("inspectorVolunteerNote");
+    const msg = document.getElementById("inspectorVolunteerMsg");
+    if (!note || !note.value.trim()) { if (msg) msg.textContent = "Add a short note about how you can help."; return; }
+    if (await submitVolunteerOffer(note.value.trim(), lid, msg)) note.value = "";
+  };
 
   function renderDemandsSection() {
     const listEl = document.getElementById("demandList");
     if (!listEl) return;
     if (!openDemands.length) {
-      listEl.innerHTML = emptyState("No open demand requests", "Agencies can post zone demand tags above.");
+      listEl.innerHTML = emptyState("No open demand requests", "Receivers (agencies or individuals) can post food requests above.");
       return;
     }
     listEl.innerHTML = openDemands.map((d) => `
       <div class="row-card">
         <div>
           <strong>${escapeHtml(d.agency_name)} needs <span class="tabular-nums">${d.quantity}</span> ${escapeHtml(d.unit)}</strong>
+          ${d.requester_role === "individual" ? `<span class="badge neutral">Individual</span>` : ""}
           <span class="badge neutral">${d.diet === "any" ? "Any diet" : d.diet === "veg" ? "Veg" : "Non-veg"}</span>
           <div class="muted tabular-nums">${escapeHtml(zoneLabel(d.zone, d.region))} (mock) · Needed by ${fmtDate(d.needed_by)}</div>
         </div>
-        ${currentUser?.role === "agency" && d.agency_id === currentUser.id
+        ${["agency", "individual"].includes(currentUser?.role) && d.agency_id === currentUser.id
           ? `<button type="button" class="btn secondary btn-sm" onclick="closeDemand(${d.id})">Close Tag</button>`
           : ""}
       </div>
@@ -2379,6 +2472,14 @@
         }
       });
     }
+
+    document.getElementById("volunteerForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const note = document.getElementById("volunteerNote");
+      const msg = document.getElementById("volunteerMsg");
+      if (!note.value.trim()) return;
+      if (await submitVolunteerOffer(note.value.trim(), null, msg)) note.value = "";
+    });
 
     document.getElementById("demandForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();

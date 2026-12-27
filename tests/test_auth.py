@@ -416,7 +416,7 @@ def test_directory_counts_are_public_aggregate(client, real_app):
     r = client.get("/api/directory-counts")
     assert r.status_code == 200
     data = r.get_json()
-    assert set(data["users"]) == {"canteen", "agency", "admin"}
+    assert set(data["users"]) == {"canteen", "agency", "admin", "individual"}
     assert "email" not in data and "name" not in data and "id" not in data
 
 

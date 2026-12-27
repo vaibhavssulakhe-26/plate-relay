@@ -402,7 +402,8 @@ def create_app(db_path=None, samples=None):
 
     @app.get("/get-started")
     def get_started():
-        return render_template("placeholder.html", title="Get Started")
+        # Sign up / sign in as a donor organisation, receiver organisation or individual.
+        return send_from_directory(app.static_folder, "get-started.html")
 
     @app.get("/api/health")
     def health():
@@ -680,7 +681,7 @@ def create_app(db_path=None, samples=None):
         # Public aggregates only (no emails/names/ids) so the homepage can show
         # live counts while the full directory stays admin-only in real mode.
         c = conn()
-        counts = {"canteen": 0, "agency": 0, "admin": 0}
+        counts = {"canteen": 0, "agency": 0, "admin": 0, "individual": 0}
         for r in c.execute(
             "SELECT role, COUNT(*) AS n FROM users WHERE approved = 1 AND blocked = 0 GROUP BY role"
         ):
@@ -1561,6 +1562,9 @@ def create_app(db_path=None, samples=None):
         elif user["role"] == "agency":
             where = "(l.status = 'available' OR EXISTS (SELECT 1 FROM claims cl WHERE cl.listing_id = l.id AND cl.agency_id = ?))"
             args.append(user["id"])
+        elif user["role"] == "individual":
+            # Individuals browse open listings only; they never see other parties' claims.
+            where = "l.status = 'available'"
 
         rows = c.execute(
             LISTING_SELECT + f"WHERE {where} ORDER BY l.pickup_deadline ASC, l.id ASC", args
@@ -1710,6 +1714,8 @@ def create_app(db_path=None, samples=None):
                 (user["id"],)).fetchall()
             return jsonify([dict(listing_json(r), claim_id=r["claim_id"], claim_status=r["claim_status"],
                                  pickup_code=r["pickup_code"]) for r in rows])
+        if user["role"] not in ("canteen", "admin"):
+            return jsonify([])  # individuals neither post nor claim listings
         where, args = ("WHERE l.canteen_id = ? ", (user["id"],)) if user["role"] == "canteen" else ("", ())
         rows = c.execute(
             "SELECT l.*, u.name AS canteen_name, " + DONOR_STATUS + ", ag.name AS claimed_by_name FROM listings l "
@@ -1850,15 +1856,18 @@ def create_app(db_path=None, samples=None):
         return {"id": r["id"], "agency_id": r["agency_id"], "agency_name": r["agency_name"],
                 "quantity": r["quantity"], "unit": r["unit"], "diet": r["diet"], "zone": r["zone"],
                 "region": zones.region_of(r["zone"]), "needed_by": r["needed_by"], "status": r["status"],
-                "created_at": r["created_at"], "closed_at": r["closed_at"]}
+                "created_at": r["created_at"], "closed_at": r["closed_at"],
+                "requester_role": r["requester_role"]}
 
-    DEMAND_SELECT = ("SELECT d.*, u.name AS agency_name FROM demand_requests d "
+    # Food requests ("booking"): posted by receivers, i.e. approved agencies or individuals.
+    # agency_id holds the requester's user id for both (kept for compatibility).
+    DEMAND_SELECT = ("SELECT d.*, u.name AS agency_name, u.role AS requester_role FROM demand_requests d "
                      "JOIN users u ON u.id = d.agency_id ")
 
     def approved_agency():
         user = current_user()
-        if user["role"] != "agency" or not user["approved"]:
-            raise ApiError(403, "Only approved agencies can manage demand requests")
+        if user["role"] not in ("agency", "individual") or not user["approved"]:
+            raise ApiError(403, "Only approved receivers (agencies or individuals) can manage food requests")
         return user
 
     @app.post("/api/demand")
@@ -1918,13 +1927,96 @@ def create_app(db_path=None, samples=None):
     @app.get("/api/demand")
     def list_demand():
         user = current_user()
-        if user["role"] not in ("canteen", "agency", "admin"):
+        if user["role"] not in ("canteen", "agency", "admin", "individual"):
             raise ApiError(403, "Not allowed")
         where, params, order = zone_filter("d.zone")
         rows = conn().execute(
             DEMAND_SELECT + "WHERE d.status = 'open' AND d.needed_by > ? " + where +
             "ORDER BY " + order + "d.needed_by ASC, d.id ASC", (db.iso(db.utcnow()),) + params).fetchall()
         return jsonify([demand_json(r) for r in rows])
+
+    # ---- volunteer offers (interest only; no matching or dispatch) ----------
+    def volunteer_json(r):
+        return {"id": r["id"], "user_id": r["user_id"], "user_name": r["user_name"],
+                "user_role": r["user_role"], "listing_id": r["listing_id"], "note": r["note"],
+                "status": r["status"], "created_at": r["created_at"], "withdrawn_at": r["withdrawn_at"]}
+
+    VOLUNTEER_SELECT = ("SELECT v.*, u.name AS user_name, u.role AS user_role FROM volunteer_offers v "
+                        "JOIN users u ON u.id = v.user_id ")
+
+    @app.post("/api/volunteer")
+    def offer_help():
+        user = current_user()
+        if user["role"] not in ("canteen", "agency", "individual") or not user["approved"]:
+            raise ApiError(403, "Only approved accounts can offer help")
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise ApiError(400, "Body must be a JSON object")
+        errors = {}
+        note = data.get("note")
+        if not isinstance(note, str) or not note.strip() or len(note.strip()) > 280:
+            errors["note"] = "required non-empty string, at most 280 characters"
+        listing_id = data.get("listing_id")
+        c = conn()
+        if listing_id is not None:
+            if isinstance(listing_id, bool) or not isinstance(listing_id, int):
+                errors["listing_id"] = "must be an integer listing id or null"
+            else:
+                row = c.execute("SELECT status FROM listings WHERE id = ?", (listing_id,)).fetchone()
+                if row is None:
+                    errors["listing_id"] = "unknown listing"
+                elif row["status"] not in ("available", "claimed"):
+                    errors["listing_id"] = "listing is no longer open"
+        if errors:
+            raise ApiError(400, "Validation failed", errors)
+        if listing_id is not None and c.execute(
+                "SELECT 1 FROM volunteer_offers WHERE user_id = ? AND listing_id = ? AND status = 'open'",
+                (user["id"], listing_id)).fetchone():
+            raise ApiError(409, "You already offered help for this listing")
+        cur = c.execute(
+            "INSERT INTO volunteer_offers (user_id, listing_id, note, status, created_at) VALUES (?,?,?, 'open', ?)",
+            (user["id"], listing_id, note.strip(), db.iso(db.utcnow())))
+        db.log_event(c, "volunteer_offered", listing_id=listing_id, actor_id=user["id"],
+                     detail=f"volunteer offer {cur.lastrowid}", actor_role=user["role"],
+                     actor_name=user["name"], reason="Offered to help")
+        c.commit()
+        return jsonify(volunteer_json(c.execute(VOLUNTEER_SELECT + "WHERE v.id = ?", (cur.lastrowid,)).fetchone())), 201
+
+    @app.get("/api/volunteer")
+    def list_volunteer_offers():
+        """Admins see all offers; canteens also see open offers on their listings; others see their own."""
+        user = current_user()
+        c = conn()
+        if user["role"] == "admin":
+            rows = c.execute(VOLUNTEER_SELECT + "ORDER BY v.id DESC").fetchall()
+        elif user["role"] == "canteen":
+            rows = c.execute(
+                VOLUNTEER_SELECT + "WHERE v.user_id = ? OR (v.status = 'open' AND v.listing_id IN "
+                "(SELECT id FROM listings WHERE canteen_id = ?)) ORDER BY v.id DESC",
+                (user["id"], user["id"])).fetchall()
+        else:
+            rows = c.execute(VOLUNTEER_SELECT + "WHERE v.user_id = ? ORDER BY v.id DESC", (user["id"],)).fetchall()
+        return jsonify([volunteer_json(r) for r in rows])
+
+    @app.post("/api/volunteer/<int:vid>/withdraw")
+    def withdraw_volunteer_offer(vid):
+        user = current_user()
+        c = conn()
+        row = c.execute("SELECT * FROM volunteer_offers WHERE id = ?", (vid,)).fetchone()
+        if row is None:
+            raise ApiError(404, "Volunteer offer not found")
+        if row["user_id"] != user["id"]:
+            raise ApiError(403, "Not your volunteer offer")
+        cur = c.execute("UPDATE volunteer_offers SET status = 'withdrawn', withdrawn_at = ? "
+                        "WHERE id = ? AND status = 'open'", (db.iso(db.utcnow()), vid))
+        if cur.rowcount != 1:
+            c.rollback()
+            raise ApiError(409, "Volunteer offer is already withdrawn")
+        db.log_event(c, "volunteer_withdrawn", listing_id=row["listing_id"], actor_id=user["id"],
+                     detail=f"volunteer offer {vid}", actor_role=user["role"], actor_name=user["name"],
+                     reason="Withdrew offer to help")
+        c.commit()
+        return jsonify(volunteer_json(c.execute(VOLUNTEER_SELECT + "WHERE v.id = ?", (vid,)).fetchone()))
 
     @app.get("/api/history")
     def history():
