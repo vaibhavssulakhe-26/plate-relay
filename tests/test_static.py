@@ -17,14 +17,13 @@ def test_home_serves_homepage(client):
     assert response.status_code == 200
     text = response.get_data(as_text=True)
     for marker in (
-        "Plate Relay",
         "Surplus Food",
-        "Nourishment",
-        "Living Portion Tag",
-        "Live Relay Stream",
-        "Notes from the kitchen",
-        "Now it's your turn.",
-        "/app",
+        "Turn Surplus Food",
+        "New Smiles",
+        "Handovers Completed",
+        "Verified NGOs",
+        "static/home.css",
+        "static/home.js",
         "/static/favicon.svg",
     ):
         assert marker in text
