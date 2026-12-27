@@ -470,7 +470,9 @@
     const noticeEl = document.getElementById("zoneMockNotice");
     if (noticeEl) noticeEl.textContent = data.notice || "Mock localities for demonstration only.";
     const hubNotice = document.getElementById("hubMockNotice");
-    if (hubNotice && data.notice) hubNotice.textContent = `${data.notice} Safety checklists are donor-attested only.`;
+    if (hubNotice) {
+      hubNotice.textContent = "Map tiles use OpenStreetMap / Globe projection; donor & receiver pins remain synthetic [SAMPLE] data (no live GPS).";
+    }
 
     const fillSelect = (id, includeAll) => {
       const sel = document.getElementById(id);
@@ -678,29 +680,50 @@
     });
     const issues = pool.filter((b) => b.status === "expired" || b.flagged_unsafe || b.recovery_needed);
 
+    const donors = users.filter((u) => u.role === "canteen" && u.approved && !u.blocked);
+    const receivers = users.filter((u) => u.role === "agency" && u.approved && !u.blocked);
+    const partnerTotal = donors.length + receivers.length;
+    const activeTotal = open.length + claimed.length;
+    const demandQtyTotal = openDemands.reduce((acc, d) => acc + (Number(d.quantity) || 0), 0);
+
     const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
     setTxt("hubOpenCount", open.length);
     setTxt("hubUrgentCount", urgent.length);
     setTxt("hubClaimedCount", claimed.length);
     setTxt("hubIssueCount", issues.length);
-    setTxt("hubDonorCount", users.filter((u) => u.role === "canteen" && u.approved && !u.blocked).length);
-    setTxt("hubReceiverCount", users.filter((u) => u.role === "agency" && u.approved && !u.blocked).length);
+    setTxt("hubTotalActive", activeTotal);
+    setTxt("hubUrgentDelta", `+${urgent.length} <30m urgent · ${collected.length} collected`);
+    setTxt("hubPartnerRatio", partnerTotal ? (receivers.length / Math.max(1, partnerTotal)).toFixed(2) : "0.00");
+    setTxt("hubPartnerCountSub", `${donors.length} Donors · ${receivers.length} NGOs`);
+    setTxt("hubDonorCountPill", `${donors.length} Approved Donors`);
+    setTxt("hubReceiverCountPill", `${receivers.length} Verified Receivers`);
+    setTxt("hubPeakDemandQty", demandQtyTotal);
 
-    // Visual KPI distribution bar (like ui1.mp4 Fleet Efficiency strip)
+    // Safe buffer stability gauge position (live healthy ratio)
+    const stabilityEl = document.getElementById("hubStabilityPill");
+    if (stabilityEl) {
+      const denom = Math.max(1, activeTotal + issues.length);
+      const healthyRatio = Math.max(0.14, Math.min(0.86, (open.length + collected.length - urgent.length * 0.4) / denom));
+      stabilityEl.style.left = `${Math.round(healthyRatio * 100)}%`;
+      stabilityEl.className = `scale-pill ${issues.length > open.length ? "crimson" : urgent.length > 0 ? "amber" : "emerald"}`;
+    }
+
+    // Visual KPI distribution bar (ui1.mp4 Fleet Efficiency strip)
     const barsEl = document.getElementById("hubPulseBars");
     if (barsEl) {
       const buckets = [
-        ...Array(Math.max(1, open.length)).fill("var(--emerald)"),
+        ...Array(Math.max(2, open.length)).fill("var(--emerald)"),
         ...Array(urgent.length).fill("var(--amber)"),
         ...Array(claimed.length).fill("#3B82F6"),
         ...Array(issues.length).fill("var(--crimson)"),
-      ].slice(0, 14);
+      ].slice(0, 18);
+      while (buckets.length < 10) buckets.push("rgba(203, 213, 225, 0.5)");
       barsEl.innerHTML = buckets
-        .map((c, idx) => `<span class="pulse-bar-seg" style="background:${c};height:${8 + ((idx * 5) % 10)}px;"></span>`)
+        .map((c, idx) => `<span class="pulse-bar-seg" style="background:${c};height:${10 + ((idx * 7) % 18)}px;"></span>`)
         .join("");
     }
 
-    // Soonest Closing Hero Card
+    // Soonest Closing Hero Card (with ui1.mp4 route connector nodes)
     const nextBatch = open[0] || claimed[0] || pool[0];
     const heroCode = document.getElementById("heroBatchCode");
     const heroBadge = document.getElementById("heroUrgencyBadge");
@@ -725,11 +748,14 @@
         heroBody.innerHTML = `
           <div><strong>${escapeHtml(nextBatch.food_name)}</strong> · <span class="tabular-nums">${escapeHtml(nextBatch.quantity)}</span></div>
           <div class="countdown-bar">
-            <span class="countdown ${cd.urgent ? "urgent" : ""}" data-deadline="${escapeHtml(nextBatch.pickup_deadline)}">${cd.text}</span>
+            <span class="countdown ${cd.urgent ? "urgent" : ""}" data-deadline="${escapeHtml(nextBatch.pickup_deadline)}">${nextBatch.status === "collected" ? "Picked Up" : cd.text}</span>
             <span class="muted tabular-nums">${fmtDate(nextBatch.pickup_deadline)}</span>
           </div>
           <div class="progress-track"><div class="progress-fill ${fillCls}" style="width:${pct}%"></div></div>
-          <div class="muted">${escapeHtml(nextBatch.canteen_name)} &rarr; ${escapeHtml(zoneLabel(nextBatch.zone, nextBatch.region))}</div>
+          <div class="route-connector">
+            <div class="route-node">${escapeHtml(nextBatch.canteen_name)} (${escapeHtml(nextBatch.location)})</div>
+            <div class="route-node dest">${escapeHtml(nextBatch.latest_claim?.agency_name || zoneLabel(nextBatch.zone, nextBatch.region))}</div>
+          </div>
           <div class="badge-row">${renderListingBadges(nextBatch)}</div>
           <div class="hud-card-actions">
             <a href="/batches/${nextBatch.id}" data-route-link class="btn primary btn-sm">Inspect Batch</a>
@@ -930,10 +956,32 @@
       const claimLocked = Boolean(batch.claiming_locked || uw.expired || batch.status !== "available");
       const rec = batch.recovery || {};
       const evs = auditRes.events || [];
+      const isCollected = batch.status === "collected";
+      const isClaimed = batch.status === "claimed" || isCollected;
+      const isBadEnd = batch.flagged_unsafe || batch.status === "expired" || batch.status === "cancelled";
 
       container.innerHTML = `
+        <div class="lifecycle-stepper" aria-label="Batch rescue lifecycle">
+          <div class="step-node ${batch.checklist_accepted ? "done" : "active"}">
+            <span class="step-num">1</span>
+            <span>Open Window &amp; Checklist</span>
+          </div>
+          <div class="step-node ${isClaimed ? "done" : isBadEnd ? "warn" : "active"}">
+            <span class="step-num">2</span>
+            <span>Atomic Lock (v${batch.lock_version || 1})</span>
+          </div>
+          <div class="step-node ${isCollected ? "done" : batch.status === "claimed" ? "active" : isBadEnd ? "warn" : ""}">
+            <span class="step-num">3</span>
+            <span>Receiver Handover Code</span>
+          </div>
+          <div class="step-node ${isCollected ? "done" : isBadEnd ? "warn" : ""}">
+            <span class="step-num">4</span>
+            <span>${isCollected ? "Receipt Sealed" : batch.recovery_needed ? "Recovery Needed" : isBadEnd ? "Closed / Removed" : "Audit Seal"}</span>
+          </div>
+        </div>
+
         <div class="stack-col">
-          <section class="card">
+          <section class="card glass-panel">
             <div class="card-top">
               <div>
                 <span class="eyebrow-label">Batch Window &amp; Safety Overview</span>

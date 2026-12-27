@@ -28,6 +28,10 @@ def test_multipage_routes_serve_ui1_shell(client):
             "Load Demo Scenarios",
             "Sample / Mock Data",
             "does not certify food safety",
+            "maplibre-gl",
+            "Globe",
+            "Map",
+            "3D",
             "Donors",
             "Receivers",
             "Skip Intro",
@@ -65,6 +69,9 @@ def test_static_assets_are_served(client):
     assert "tabular-nums" in css
 
     assert client.get("/static/map.js").status_code == 200
+    map_js = client.get("/static/map.js").get_data(as_text=True)
+    assert "openfreemap.org" in map_js
+    assert 'type: "globe"' in map_js
     assert client.get("/static/favicon.svg").status_code == 200
 
     js = client.get("/static/app.js").get_data(as_text=True)

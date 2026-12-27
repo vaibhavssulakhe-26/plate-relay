@@ -35,7 +35,7 @@ authentication.**
 
 Served directly from the Flask app (`static/index.html`, `static/styles.css`, `static/map.js`, `static/app.js`) with synchronized client state and HTML5 History routing across all views (plus `/app` compatibility alias):
 
-- **`/` — Intro Map Hub**: Skippable 1.75s globe-to-flat-2D locality transition (`Skip Intro` / `Replay Intro`), lightweight Canvas 2D rendering across synthetic campus sectors, interactive Donor/Receiver pins with `Donors | Receivers | Both` segmented filter, and floating urgency summary cards.
+- **`/` — Intro Map Hub**: Powered by **MapLibre GL JS v5** (open-source WebGL 3D Globe projection) and **OpenFreeMap / OpenStreetMap Positron** tiles (zero API keys required, with Canvas 2D offline fallback). Features a skippable globe-to-street dive (`Skip Intro` / `Replay Intro`), `Globe | Map | 3D` view switcher, animated Donor/Receiver beacons (`Donors | Receivers | Both`), curved relay arcs, and floating frosted HUD cards.
 - **`/batches` — Surplus Rescue Board**: Multi-facet filterable board (cooked/uncooked category, veg/non-veg diet, locality zone + wider region toggle, open receiver demand tag matching, status, `"Safety not verified"` badges, claim conflict modals with alternatives).
 - **`/batches/<id>` — Batch Inspector**: Deep-link batch inspection, atomic lock version (`lock_version`) & concurrent race simulator, inline pre-pickup acceptance checklist, donor handover/flag-unsafe controls, missed-pickup recovery buffer checks, and per-batch audit timeline.
 - **`/donor` — Donor Portal**: Persistent donor verification profile (no per-listing document re-upload), time-windowed surplus composer with `< 200 KB` optional image compression and required 5-item checklist, donor handovers, no-show recovery queue, and admin governance queue.
@@ -129,11 +129,11 @@ live concurrent race via `POST /api/listings/<id>/simulate-race` (**Simulate 2-A
 
 ## Known Limitations
 - **Demo Identity Switching (Not Production Auth)**: Uses an explicit `X-User-Id` role switcher for hackathon walkthroughs rather than password/OAuth sessions or role-scoped JWT tokens.
-- **Synthetic Localities & Map Projections**: Campus zones (`North`, `Central`, `South`) and map pin coordinates are mock demonstration sectors (`zones.py` / `static/map.js`), with no live GPS tracking or real street routing.
+- **Synthetic Localities & Map Pins**: Map tiles render OpenFreeMap/CARTO OpenStreetMap geography (`MapLibre GL JS v5`) without API keys, while campus zones (`North`, `Central`, `South`) and donor/receiver coordinates remain synthetic demonstration data (`zones.py` / `static/map.js`), with no live GPS tracking.
 - **Manual Partner Verification**: Organization profiles (`FSSAI` / `NGO registration`) are manually reviewed by a demo admin and are not validated against external government registries.
 - **No Food-Safety Certification**: Checklists and window warnings record self-reported donor/receiver attestations and operational deadlines only; PlateRelay does not inspect or certify food quality.
 - **Local Single-File SQLite Concurrency**: Designed for hackathon evaluation and moderate single-host traffic using SQLite transactions (`lock_version` + partial unique index), not geo-distributed multi-node queues.
 
 ## AI Assistance & External Code Disclosure
 - **AI Coding Tools**: AI coding assistants were used to help draft, structure, and test backend modules (`clock.py`, `audit.py`, `recovery.py`, `rules.py`), API tests, documentation, and the synchronized multi-page `ui1` frontend (`static/index.html`, `static/styles.css`, `static/map.js`, `static/app.js`). All workflows, state transitions, and compliance constraints were reviewed against the hackathon test suite.
-- **External Fonts & Packages**: UI typography optionally loads `Plus Jakarta Sans` and `JetBrains Mono` from Google Fonts with local system fallbacks; backend runtime uses Python Flask, Gunicorn, and standard library `sqlite3` (see `requirements.txt`).
+- **External Fonts & Packages**: Uses **MapLibre GL JS v5** (`BSD-3-Clause`, zero API key) + **OpenFreeMap / OpenStreetMap / CARTO** Positron map tiles for the real globe/street view, Google Fonts (`Plus Jakarta Sans` & `JetBrains Mono` with system fallbacks), and Python Flask/Gunicorn/`sqlite3` (see `requirements.txt`).

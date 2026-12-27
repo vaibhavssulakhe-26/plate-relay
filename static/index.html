@@ -4,27 +4,34 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Plate Relay — Canteen Surplus Rescue (HLT-WM-06)</title>
-  <meta name="description" content="Plate Relay (PlateRelay · HLT-WM-06): Time-windowed canteen surplus rescue before closing with atomic claim locking, expiry enforcement, and append-only handover audit trails." />
+  <meta name="description" content="Plate Relay (PlateRelay · HLT-WM-06): Time-windowed canteen surplus rescue before closing with real interactive globe-to-street logistics mapping, atomic claim locking, and append-only handover audit trails." />
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Real 3D Globe & OpenStreetMap Vector/Raster Renderer (Open-source, zero API key required) -->
+  <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.0.0/dist/maplibre-gl.css" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Skip to content</a>
 
-  <!-- Calm Non-Certification & Mock Data Compliance Strip -->
+  <!-- Calm Ambient Backdrop Aura -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+  </div>
+
+  <!-- Non-Certification & Synthetic Pin Compliance Strip -->
   <div class="safety-banner" role="note">
     <span class="safety-pill">HLT-WM-06</span>
     <span>
-      <strong>Compliance Notice:</strong> Plate Relay coordinates pickup windows &amp; handovers only —
-      it <strong>does not certify food safety</strong>. Demo localities &amp; presets are clearly labeled
-      <span class="inline-sample-tag">Sample / Mock Data</span>.
+      <strong>Non-Certification Notice:</strong> Coordinates pickup windows &amp; handovers only —
+      <strong>never certifies food safety</strong> · <span class="inline-sample-tag">Sample / Mock Data</span> pins over OpenStreetMap.
     </span>
   </div>
 
-  <!-- Floating Frosted Header Pill Navigation -->
+  <!-- Floating Frosted Pill Header -->
   <header class="pr-header-wrap">
     <div class="pr-header">
       <a class="pr-brand" href="/" data-route-link>
@@ -38,7 +45,7 @@
         </span>
         <span class="pr-brand-text">
           <span class="pr-brand-name">Plate Relay</span>
-          <span class="pr-brand-sub">Surplus Logistics</span>
+          <span class="pr-brand-sub">Surplus Logistics Grid</span>
         </span>
       </a>
 
@@ -82,44 +89,56 @@
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
     <!-- =================================================================
-         ROUTE 1: / — INTRO MAP HUB
+         ROUTE 1: / — REAL 3D GLOBE & REAL CITY STREET MAP HUB
     ================================================================== -->
     <section id="homeView" class="route-view active" data-view="home">
       <div class="map-hub-stage" id="mapHubStage">
-        <canvas id="mapCanvas" class="map-canvas" aria-label="Interactive globe-to-locality surplus logistics map"></canvas>
-        <div id="mapPinsLayer" class="map-pins-layer" aria-label="Donor and receiver map pins"></div>
+        <!-- Real MapLibre GL v5 WebGL Globe + OpenFreeMap/OpenStreetMap Canvas -->
+        <div id="realMap" class="real-map-container" aria-label="Interactive 3D Globe and OpenStreetMap locality view"></div>
+        <!-- Fallback lightweight Canvas when WebGL/tiles unavailable -->
+        <canvas id="mapCanvas" class="map-canvas hidden" aria-hidden="true"></canvas>
+        <div id="mapPinsLayer" class="map-pins-layer hidden" aria-label="Fallback pins"></div>
 
-        <!-- Intro transition overlay -->
+        <!-- Cinematic Opening Transition Overlay -->
         <div id="mapIntroOverlay" class="map-intro-overlay" aria-live="polite">
           <div class="intro-chip">
             <span class="pulse-dot" aria-hidden="true"></span>
-            <span>Transitioning globe view into campus locality grid (mock demo data)</span>
+            <span>Diving from 3D Earth Globe to city rescue grid (OpenStreetMap + Sample Pins)</span>
             <button type="button" id="skipIntroBtn" class="btn btn-sm secondary">Skip Intro</button>
           </div>
         </div>
 
-        <!-- Left Floating Frosted HUD -->
-        <aside class="hud-column hud-left" aria-label="Live urgency summary">
-          <article class="hud-card" id="heroDispatchCard">
+        <!-- Left Floating Frosted Glass HUD Stack (2 balanced sculptural cards) -->
+        <aside class="hud-column hud-left" aria-label="Live dispatch and window pulse">
+          <article class="hud-card hud-hero-card" id="heroDispatchCard">
             <div class="card-top">
               <div>
-                <div class="eyebrow-label">Soonest Closing Window</div>
+                <div class="eyebrow-label">Active Priority Dispatch</div>
                 <h2 id="heroBatchCode" class="card-title mono-id tabular-nums">#PR-READY</h2>
               </div>
               <span id="heroUrgencyBadge" class="status-badge emerald">Monitoring</span>
             </div>
             <div id="heroBatchContent" class="hero-dispatch-body">
-              <p class="muted">Inspecting active canteen surplus feeds across local zones.</p>
+              <p class="muted">Syncing surplus feeds across city rescue sectors.</p>
             </div>
           </article>
 
-          <article class="hud-card">
+          <article class="hud-card hud-chart-card">
             <div class="card-top">
               <div>
-                <div class="eyebrow-label">Rescue Window Pulse</div>
-                <h3 class="card-title">Quick Urgency Summary</h3>
+                <div class="eyebrow-label">Rescue Velocity &amp; Buffer</div>
+                <h3 class="card-title">Live Urgency Summary</h3>
               </div>
               <a href="/batches" data-route-link class="icon-link" title="Open Surplus Board" aria-label="Open Surplus Board">&nearr;</a>
+            </div>
+            <div class="metric-hero-row">
+              <span class="metric-giant tabular-nums" id="hubTotalActive">0</span>
+              <span class="metric-sub tabular-nums" id="hubUrgentDelta">+0 &lt;30m urgent</span>
+            </div>
+            <div id="hubPulseBars" class="pulse-bar-row ui1-bars" aria-hidden="true"></div>
+            <div class="scale-gauge" title="Safe window stability ratio" aria-hidden="true">
+              <div class="scale-ticks"></div>
+              <div class="scale-pill emerald" id="hubStabilityPill" style="left:65%"></div>
             </div>
             <div class="kpi-grid-4">
               <div class="kpi-box">
@@ -136,62 +155,58 @@
               </div>
               <div class="kpi-box">
                 <span class="kpi-num crimson tabular-nums" id="hubIssueCount">0</span>
-                <span class="kpi-label">Expired / Rec</span>
+                <span class="kpi-label">Exp / Rec</span>
               </div>
-            </div>
-            <div id="hubPulseBars" class="pulse-bar-row" aria-hidden="true"></div>
-            <div class="hud-card-actions">
-              <a href="/batches" data-route-link class="btn primary btn-sm">Open Surplus Board</a>
-              <a href="/audit" data-route-link class="btn secondary btn-sm">Audit Log</a>
             </div>
           </article>
         </aside>
 
-        <!-- Right Floating Frosted HUD -->
-        <aside class="hud-column hud-right" aria-label="Network partners and selected locality">
+        <!-- Right Floating Frosted Glass HUD Stack (2 balanced cards matching ui1.mp4) -->
+        <aside class="hud-column hud-right" aria-label="Partner metrics and pin inspector">
+          <article class="hud-card hud-sculptural-card motif-peak">
+            <div class="card-top">
+              <div>
+                <div class="eyebrow-label">Network &amp; Demand Load</div>
+                <h3 class="card-title">Peak Zone Requests</h3>
+              </div>
+              <a href="/receiver" data-route-link class="icon-link" title="Receiver Demands" aria-label="Receiver Demands">&nearr;</a>
+            </div>
+            <div class="metric-hero-row">
+              <span class="metric-giant tabular-nums" id="hubPeakDemandQty">0</span>
+              <span class="metric-sub tabular-nums" id="hubPartnerCountSub">0 Donors · 0 NGOs</span>
+            </div>
+            <div class="sculptural-pill-bar">
+              <span class="status-badge emerald tabular-nums" id="hubDonorCountPill">0 Donors</span>
+              <span class="status-badge neutral tabular-nums" id="hubReceiverCountPill">0 Receivers</span>
+            </div>
+            <p class="muted notice-micro" id="hubMockNotice" style="margin-top:8px;">
+              Real globe &amp; OpenStreetMap streets with synthetic [SAMPLE] partner pins. No food-safety claims.
+            </p>
+          </article>
+
           <article class="hud-card" id="pinInspectorCard">
             <div class="card-top">
               <div>
-                <div class="eyebrow-label">Pin &amp; Locality Inspector</div>
-                <h3 id="pinInspectorTitle" class="card-title">Select a Donor or Receiver Pin</h3>
+                <div class="eyebrow-label">Selected Partner Pin</div>
+                <h3 id="pinInspectorTitle" class="card-title">Click Any Pin on Map</h3>
               </div>
-              <span class="status-badge sample">Sample / Mock Data</span>
+              <span class="status-badge sample">Sample Pin</span>
             </div>
             <div id="pinInspectorBody" class="pin-inspector-body">
-              <p class="muted">Click any Donor canteen or Receiver NGO marker on the map to inspect verified status, active surplus batches, and open demand requests.</p>
-            </div>
-          </article>
-
-          <article class="hud-card">
-            <div class="card-top">
-              <div>
-                <div class="eyebrow-label">Network Readiness</div>
-                <h3 class="card-title">Role Activity &amp; Safeguards</h3>
-              </div>
-            </div>
-            <div class="kpi-grid-2">
-              <div class="kpi-box">
-                <span class="kpi-num tabular-nums" id="hubDonorCount">0</span>
-                <span class="kpi-label">Verified Donors</span>
-              </div>
-              <div class="kpi-box">
-                <span class="kpi-num tabular-nums" id="hubReceiverCount">0</span>
-                <span class="kpi-label">Verified Receivers</span>
-              </div>
-            </div>
-            <p class="muted notice-micro" id="hubMockNotice">
-              Localities are synthetic hackathon demo zones (no GPS tracking). Safety checklists are donor-attested only.
-            </p>
-            <div class="hud-card-actions">
-              <a href="/donor" data-route-link class="btn secondary btn-sm">Post Surplus</a>
-              <a href="/receiver" data-route-link class="btn secondary btn-sm">Receiver Claims</a>
+              <p class="muted">Spin the 3D globe or click any Donor / Receiver pin on the map to inspect active listings &amp; zones.</p>
             </div>
           </article>
         </aside>
 
-        <!-- Bottom-Center Segmented Pin Filter & Replay Intro -->
-        <div class="map-controls-pill" role="group" aria-label="Map pin filter and intro replay">
-          <div class="segmented-control" id="mapFilterGroup">
+        <!-- Bottom-Center Floating Glass Pill: View Mode + Pin Filter + Replay -->
+        <div class="map-controls-pill" role="group" aria-label="Map projection and pin controls">
+          <div class="segmented-control" id="mapViewModeGroup" aria-label="Map perspective">
+            <button type="button" class="seg-btn" data-map-mode="globe">Globe</button>
+            <button type="button" class="seg-btn active" data-map-mode="street">Map</button>
+            <button type="button" class="seg-btn" data-map-mode="terrain3d">3D</button>
+          </div>
+          <span class="pill-divider" aria-hidden="true"></span>
+          <div class="segmented-control" id="mapFilterGroup" aria-label="Role pins">
             <button type="button" class="seg-btn" data-pin-filter="donors">Donors</button>
             <button type="button" class="seg-btn" data-pin-filter="receivers">Receivers</button>
             <button type="button" class="seg-btn active" data-pin-filter="both">Both</button>
@@ -218,8 +233,7 @@
         </div>
       </div>
 
-      <!-- Filter Bar Card -->
-      <div class="card filter-card">
+      <div class="card filter-card glass-panel">
         <div class="filter-controls-grid">
           <label class="filter-field">
             <span>Search batch or donor</span>
@@ -273,8 +287,7 @@
         </div>
       </div>
 
-      <!-- Active Receiver Demand Tags Strip -->
-      <div class="card compact-card">
+      <div class="card compact-card glass-panel">
         <div class="card-top">
           <div>
             <strong>Open Receiver Demand Tags</strong>
@@ -328,9 +341,8 @@
       <div id="donorRoleNotice" class="role-callout hidden"></div>
 
       <div class="two-col-grid">
-        <!-- Left column: Persistent Profile + My Listings + Recovery -->
         <div class="stack-col">
-          <section class="card" id="donorProfileCard">
+          <section class="card glass-panel" id="donorProfileCard">
             <div class="card-top">
               <div>
                 <h2>Persistent Donor Verification</h2>
@@ -361,7 +373,7 @@
             </form>
           </section>
 
-          <section class="card">
+          <section class="card glass-panel">
             <div class="card-top">
               <div>
                 <h2>Donor Surpluses &amp; Handovers</h2>
@@ -372,7 +384,7 @@
             <div id="myListingsList" class="stack"></div>
           </section>
 
-          <section class="card">
+          <section class="card glass-panel">
             <div class="card-top">
               <div>
                 <h2>Missed-Pickup &amp; No-Show Recovery</h2>
@@ -391,9 +403,8 @@
           </section>
         </div>
 
-        <!-- Right column: Time-Windowed Surplus Composer -->
         <div class="stack-col">
-          <section class="card">
+          <section class="card glass-panel">
             <div class="card-top">
               <div>
                 <h2>Time-Windowed Surplus Composer</h2>
@@ -463,8 +474,7 @@
             </form>
           </section>
 
-          <!-- Admin Governance Card (active when currentUser is Admin) -->
-          <section class="card" id="adminSectionCard">
+          <section class="card glass-panel" id="adminSectionCard">
             <div class="card-top">
               <div>
                 <h2>Admin Verification &amp; User Governance</h2>
@@ -503,7 +513,7 @@
 
       <div class="two-col-grid">
         <div class="stack-col">
-          <section class="card">
+          <section class="card glass-panel">
             <div class="card-top">
               <div>
                 <h2>Receiver Verification Profile</h2>
@@ -532,7 +542,7 @@
             </form>
           </section>
 
-          <section class="card" id="demandFormCard">
+          <section class="card glass-panel" id="demandFormCard">
             <div class="card-top">
               <div>
                 <h2>Broadcast Receiver Demand Tag</h2>
@@ -562,7 +572,7 @@
             </form>
           </section>
 
-          <section class="card">
+          <section class="card glass-panel">
             <div class="card-top">
               <div>
                 <h2>Open Demand Requests</h2>
@@ -574,7 +584,7 @@
         </div>
 
         <div class="stack-col">
-          <section class="card">
+          <section class="card glass-panel">
             <div class="card-top">
               <div>
                 <h2>Active Claims &amp; Handover Codes</h2>
@@ -585,7 +595,7 @@
             <div id="claimsList" class="stack"></div>
           </section>
 
-          <section class="card">
+          <section class="card glass-panel">
             <div class="card-top">
               <div>
                 <h2>Recent Account Activity</h2>
@@ -619,7 +629,7 @@
         <span id="auditIntegrityText" class="muted tabular-nums">Checking SHA-256 hash chain integrity...</span>
       </div>
 
-      <div class="card filter-card">
+      <div class="card filter-card glass-panel">
         <div class="filter-controls-grid">
           <label class="filter-field">
             <span>Batch</span>
@@ -645,7 +655,7 @@
         </div>
       </div>
 
-      <section class="card">
+      <section class="card glass-panel">
         <div class="card-top">
           <div>
             <h2>Completed Handover Receipts</h2>
@@ -655,7 +665,7 @@
         <div id="receiptsList" class="stack"></div>
       </section>
 
-      <section class="card">
+      <section class="card glass-panel">
         <div class="card-top">
           <div>
             <h2>Immutable Status Transition Timeline</h2>
@@ -828,6 +838,7 @@
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.0.0/dist/maplibre-gl.js"></script>
   <script src="/static/map.js"></script>
   <script src="/static/app.js"></script>
 </body>
