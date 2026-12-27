@@ -491,8 +491,37 @@ a { color: inherit; }
 }
 .map-pins-layer { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
 
-.map-hub-stage.is-intro .hud-card { opacity: 0.4; filter: blur(4px); }
-.map-hub-stage.is-settled .hud-card { opacity: 1; filter: blur(0); }
+.hud-column .hud-card {
+  transition:
+    transform 680ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 540ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 540ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms ease,
+    border-color 260ms ease;
+  will-change: transform, opacity, filter;
+}
+.map-hub-stage.is-intro .hud-card {
+  opacity: 0;
+  filter: blur(8px);
+  pointer-events: none;
+}
+.map-hub-stage.is-intro .hud-left .hud-card {
+  transform: translateX(-84px) scale(0.96);
+}
+.map-hub-stage.is-intro .hud-right .hud-card {
+  transform: translateX(84px) scale(0.96);
+}
+.map-hub-stage.is-settled .hud-left .hud-card,
+.map-hub-stage.is-settled .hud-right .hud-card {
+  opacity: 1;
+  filter: blur(0);
+  transform: translateX(0) scale(1);
+  pointer-events: auto;
+}
+.map-hub-stage.is-settled .hud-left .hud-card:nth-child(1) { transition-delay: 40ms; }
+.map-hub-stage.is-settled .hud-right .hud-card:nth-child(1) { transition-delay: 90ms; }
+.map-hub-stage.is-settled .hud-left .hud-card:nth-child(2) { transition-delay: 140ms; }
+.map-hub-stage.is-settled .hud-right .hud-card:nth-child(2) { transition-delay: 200ms; }
 
 .map-intro-overlay {
   position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
@@ -561,8 +590,7 @@ a { color: inherit; }
   z-index: 16;
   width: clamp(240px, 22vw, 296px);
   max-height: calc(100% - 24px);
-  overflow-y: auto;
-  scrollbar-width: none;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -618,6 +646,17 @@ a { color: inherit; }
   padding: 4px 7px; border-radius: var(--radius-pill);
   background: var(--glass-strong); backdrop-filter: blur(20px);
   border: 1px solid var(--green-border); box-shadow: var(--shadow-float);
+  transition: transform 560ms cubic-bezier(0.22, 1, 0.36, 1) 180ms, opacity 460ms ease 180ms;
+}
+.map-hub-stage.is-intro .map-controls-pill {
+  opacity: 0;
+  transform: translateX(-50%) translateY(20px);
+  pointer-events: none;
+}
+.map-hub-stage.is-settled .map-controls-pill {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+  pointer-events: auto;
 }
 .segmented-control {
   display: inline-flex; gap: 2px; background: var(--glass-subtle);
@@ -854,7 +893,9 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; fon
   .real-map-container, .map-canvas { position: relative; height: 390px; border-radius: var(--radius-md); overflow: hidden; }
   .map-pins-layer { height: 390px; top: 12px; left: 12px; right: 12px; bottom: auto; }
   .hud-left, .hud-right { position: static; width: 100%; max-width: none; max-height: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
-  .map-controls-pill { position: static; transform: none; align-self: center; }
+  .map-controls-pill,
+  .map-hub-stage.is-intro .map-controls-pill,
+  .map-hub-stage.is-settled .map-controls-pill { position: static; transform: none; align-self: center; opacity: 1; pointer-events: auto; }
   .inspector-layout, .two-col-grid { grid-template-columns: 1fr; }
   .lifecycle-stepper { grid-template-columns: repeat(2, 1fr); }
 }

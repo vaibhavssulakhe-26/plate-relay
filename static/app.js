@@ -106,12 +106,23 @@
     return `<div class="empty-state"><strong>${escapeHtml(title)}</strong>${hint ? `<p class="muted">${escapeHtml(hint)}</p>` : ""}</div>`;
   }
 
+  function signInEmptyState(title, hint = "") {
+    return `
+      <div class="empty-state">
+        <strong>${escapeHtml(title)}</strong>
+        ${hint ? `<p class="muted" style="margin-bottom:10px;">${escapeHtml(hint)}</p>` : `<div style="height:8px;"></div>`}
+        <button type="button" class="btn primary btn-sm" data-open-auth="login">Sign in</button>
+      </div>
+    `;
+  }
+
   function errorState(err, what) {
     return `<div class="empty-state error-state"><strong>Couldn't load ${escapeHtml(what)}</strong><p class="muted">${escapeHtml(friendlyError(err))}</p></div>`;
   }
 
   // ---- Shared State & Clock Simulator -----------------------------------
   let users = [];
+  let publicCounts = { canteen: 0, agency: 0, admin: 0 };
   let currentUser = null;
   let csrfToken = null;
   let authMode = "demo";       // "demo" (explicit PLATERELAY_DEMO_AUTH) or "real"
@@ -222,7 +233,7 @@
         csrfToken = null;
         signedOut = true;
         updateAuthUI();
-        showAuthModal("login");
+        if (options.promptAuth) showAuthModal("login");
       }
       throw err;
     }
@@ -275,6 +286,10 @@
   }
 
   async function loadClock() {
+    if (authMode === "real" && !currentUser) {
+      renderSimClockBar();
+      return;
+    }
     try {
       applyClockState(await api("/api/clock"));
     } catch (_err) {
@@ -284,7 +299,7 @@
 
   async function advanceClock(delta) {
     try {
-      const res = await api("/api/clock/advance", { method: "POST", body: JSON.stringify(delta) });
+      const res = await api("/api/clock/advance", { method: "POST", body: JSON.stringify(delta), promptAuth: true });
       applyClockState(res);
       const label = delta.hours ? `+${delta.hours}h` : `+${delta.minutes}m`;
       showToast(`Simulation clock ${label}${res.expired_count ? ` (${res.expired_count} expired)` : ""}`);
@@ -296,7 +311,7 @@
 
   async function jumpToExpiry() {
     try {
-      const res = await api("/api/clock/jump-to-expiry", { method: "POST" });
+      const res = await api("/api/clock/jump-to-expiry", { method: "POST", promptAuth: true });
       applyClockState(res);
       showToast(`Jumped to expiry of ${res.jumped_to_food_name || "next batch"} (${res.expired_count} expired)`);
       await refreshAllViews();
@@ -307,7 +322,7 @@
 
   async function resetClock() {
     try {
-      applyClockState(await api("/api/clock/reset", { method: "POST" }));
+      applyClockState(await api("/api/clock/reset", { method: "POST", promptAuth: true }));
       showToast("Simulation clock reset to live IST.");
       await refreshAllViews();
     } catch (err) {
@@ -319,7 +334,7 @@
     const presetEl = document.getElementById("demoPresetSelect");
     const preset = presetEl ? presetEl.value : "all";
     try {
-      const res = await api("/api/demo/scenarios", { method: "POST", body: JSON.stringify({ preset }) });
+      const res = await api("/api/demo/scenarios", { method: "POST", body: JSON.stringify({ preset }), promptAuth: true });
       if (res.clock) applyClockState(res.clock);
       const n = res.summary?.listings_created ?? res.created_listings?.length ?? 0;
       showToast(`Loaded ${n} [SAMPLE] synthetic scenario batch${n === 1 ? "" : "es"}.`);
@@ -603,6 +618,12 @@
       } else {
         users = [];
       }
+      try {
+        const countsRes = await api("/api/directory-counts");
+        publicCounts = countsRes.users || { canteen: 0, agency: 0, admin: 0 };
+      } catch (_err) {
+        // Ignore aggregate fetch issues when bootstrapping.
+      }
       renderAdminUsers();
       return;
     }
@@ -684,6 +705,7 @@
     signedOut = false;
     updateAuthUI();
     updateUserBadge();
+    await loadClock();
     await loadUsers();
     await refreshAllViews();
   }
@@ -741,7 +763,9 @@
     localStorage.removeItem(USER_STORAGE_KEY);
     updateAuthUI();
     updateUserBadge();
-    showAuthModal("login");
+    await loadUsers();
+    await refreshAllViews();
+    showToast("Signed out.");
   }
 
   async function fetchAuthed(url, options = {}) {
@@ -758,6 +782,13 @@
 
   // ---- Core Data Loaders & Sync -----------------------------------------
   async function loadBatchesAndLists() {
+    if (authMode === "real" && !currentUser) {
+      allBatches = [];
+      window._hubBatches = [];
+      const navCountEl = document.getElementById("navOpenCount");
+      if (navCountEl) navCountEl.textContent = String(latestStats?.listings?.available || 0);
+      return;
+    }
     const zoneQs = getZoneQueryParams();
     const batchParams = new URLSearchParams(zoneQs);
     const statusSel = document.getElementById("batchStatusFilter")?.value || "all";
@@ -781,6 +812,12 @@
   }
 
   async function loadDemands() {
+    if (authMode === "real" && !currentUser) {
+      openDemands = [];
+      renderBatchesDemandStrip();
+      renderDemandsSection();
+      return;
+    }
     try {
       const zoneQs = getZoneQueryParams();
       openDemands = await api(`/api/demand${zoneQs ? `?${zoneQs}` : ""}`);
@@ -797,16 +834,24 @@
     } catch (_err) {
       latestStats = null;
     }
-    try {
-      latestEnforcement = await api("/api/enforcement");
-    } catch (_err) {
+    if (authMode === "real" && !currentUser) {
       latestEnforcement = null;
+    } else {
+      try {
+        latestEnforcement = await api("/api/enforcement");
+      } catch (_err) {
+        latestEnforcement = null;
+      }
     }
 
     const statsLine = document.getElementById("statsLine");
     if (statsLine && latestStats) {
       const c = latestStats.listings || {};
       statsLine.textContent = `Open ${c.available || 0} · Claimed ${c.claimed || 0} · Picked Up ${c.collected || 0} · Expired ${c.expired || 0} · Removed ${c.cancelled || 0} · Missed ${latestStats.missed_claims || 0}`;
+    }
+    if (authMode === "real" && !currentUser && latestStats?.listings) {
+      const navCountEl = document.getElementById("navOpenCount");
+      if (navCountEl) navCountEl.textContent = String(latestStats.listings.available || 0);
     }
 
     const enfLine = document.getElementById("enforcementLine");
@@ -819,6 +864,36 @@
         enfLine.classList.add("hidden");
       }
     }
+  }
+
+  function derivePublicMapPartners(batches) {
+    const mapById = new Map();
+    (batches || []).forEach((b) => {
+      if (b.canteen_id != null && !mapById.has(`c-${b.canteen_id}`)) {
+        mapById.set(`c-${b.canteen_id}`, {
+          id: b.canteen_id,
+          name: b.canteen_name || "Canteen",
+          role: "canteen",
+          zone: b.zone || "main-campus",
+          region: b.region || "central",
+          approved: Boolean(b.donor_details_reviewed),
+          blocked: false,
+        });
+      }
+      const cl = b.latest_claim;
+      if (cl && cl.agency_id != null && !mapById.has(`a-${cl.agency_id}`)) {
+        mapById.set(`a-${cl.agency_id}`, {
+          id: cl.agency_id,
+          name: cl.agency_name || "Receiver NGO",
+          role: "agency",
+          zone: b.zone || "main-campus",
+          region: b.region || "central",
+          approved: true,
+          blocked: false,
+        });
+      }
+    });
+    return Array.from(mapById.values());
   }
 
   async function refreshAllViews() {
@@ -835,9 +910,10 @@
     ]);
 
     if (window.PlateRelayMap) {
+      const batches = window._hubBatches || allBatches;
       window.PlateRelayMap.updateData({
-        users,
-        batches: window._hubBatches || allBatches,
+        users: users.length ? users : derivePublicMapPartners(batches),
+        batches,
         demands: openDemands,
       });
     }
@@ -869,33 +945,41 @@
     });
     const issues = pool.filter((b) => b.status === "expired" || b.flagged_unsafe || b.recovery_needed);
 
+    const sc = !pool.length && latestStats?.listings ? latestStats.listings : null;
+    const openCount = sc ? (sc.available || 0) : open.length;
+    const claimedCount = sc ? (sc.claimed || 0) : claimed.length;
+    const collectedCount = sc ? (sc.collected || 0) : collected.length;
+    const issueCount = sc ? ((sc.expired || 0) + (sc.cancelled || 0)) : issues.length;
+
     const donors = users.filter((u) => u.role === "canteen" && u.approved && !u.blocked);
     const receivers = users.filter((u) => u.role === "agency" && u.approved && !u.blocked);
-    const activeTotal = open.length + claimed.length;
+    const donorCount = donors.length || publicCounts.canteen || 0;
+    const receiverCount = receivers.length || publicCounts.agency || 0;
+    const activeTotal = openCount + claimedCount;
     const demandQtyTotal = openDemands.reduce((acc, d) => acc + (Number(d.quantity) || 0), 0);
 
     const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
-    setTxt("hubOpenCount", open.length);
+    setTxt("hubOpenCount", openCount);
     setTxt("hubUrgentCount", urgent.length);
-    setTxt("hubClaimedCount", claimed.length);
-    setTxt("hubIssueCount", issues.length);
+    setTxt("hubClaimedCount", claimedCount);
+    setTxt("hubIssueCount", issueCount);
     setTxt("hubTotalActive", activeTotal);
-    setTxt("hubUrgentDelta", `${urgent.length} urgent · ${collected.length} collected`);
-    setTxt("hubPartnerCountSub", `${donors.length} Donors · ${receivers.length} NGOs`);
-    setTxt("hubDonorCountPill", `${donors.length} Donors`);
-    setTxt("hubReceiverCountPill", `${receivers.length} Receivers`);
+    setTxt("hubUrgentDelta", `${urgent.length} urgent · ${collectedCount} collected`);
+    setTxt("hubPartnerCountSub", `${donorCount} Donors · ${receiverCount} NGOs`);
+    setTxt("hubDonorCountPill", `${donorCount} Donors`);
+    setTxt("hubReceiverCountPill", `${receiverCount} Receivers`);
     setTxt("hubPeakDemandQty", demandQtyTotal);
 
     const stabilityEl = document.getElementById("hubStabilityPill");
     if (stabilityEl) {
-      const denom = Math.max(1, activeTotal + issues.length);
-      const healthyRatio = Math.max(0.14, Math.min(0.86, (open.length + collected.length - urgent.length * 0.4) / denom));
+      const denom = Math.max(1, activeTotal + issueCount);
+      const healthyRatio = Math.max(0.14, Math.min(0.86, (openCount + collectedCount - urgent.length * 0.4) / denom));
       stabilityEl.style.left = `${Math.round(healthyRatio * 100)}%`;
     }
 
     const barsEl = document.getElementById("hubPulseBars");
     if (barsEl) {
-      const liveSlots = Math.min(14, Math.max(2, activeTotal + collected.length));
+      const liveSlots = Math.min(14, Math.max(2, activeTotal + collectedCount));
       barsEl.innerHTML = Array.from({ length: 14 }, (_, idx) =>
         `<span class="pulse-bar-seg ${idx < liveSlots ? "live" : ""}" style="height:${9 + ((idx * 6) % 14)}px;"></span>`
       ).join("");
@@ -907,14 +991,27 @@
     const heroBody = document.getElementById("heroBatchContent");
     if (heroBody && heroCode && heroBadge) {
       if (!nextBatch) {
-        heroCode.textContent = "#PR-NONE";
-        heroBadge.innerHTML = `<span class="sig-dot"></span>Idle`;
-        heroBody.innerHTML = `
-          <div class="muted">No active surplus</div>
-          <div class="hud-card-actions">
-            <button type="button" class="btn primary btn-sm" onclick="document.getElementById('loadDemoScenariosBtn')?.click()">Load Demo</button>
-          </div>
-        `;
+        if (authMode === "real" && !currentUser) {
+          heroCode.textContent = openCount ? `${openCount} OPEN` : "#PR-LOCKED";
+          heroBadge.innerHTML = `<span class="sig-dot ${openCount ? "green" : "amber"}"></span>${openCount ? "Sign in" : "Idle"}`;
+          heroBadge.className = `status-badge ${openCount ? "active-green" : ""}`;
+          heroBody.innerHTML = `
+            <div class="muted">${openCount ? `${openCount} open surplus batch${openCount === 1 ? "" : "es"} ready.` : "Sign in to view live batch details."}</div>
+            <div class="hud-card-actions">
+              <button type="button" class="btn primary btn-sm" data-open-auth="login">Sign in</button>
+              <a href="/batches" data-route-link class="icon-btn-sm" aria-label="View batches" data-tip="Open Batches board">${UI_ICONS.inspect}</a>
+            </div>
+          `;
+        } else {
+          heroCode.textContent = "#PR-NONE";
+          heroBadge.innerHTML = `<span class="sig-dot"></span>Idle`;
+          heroBody.innerHTML = `
+            <div class="muted">No active surplus</div>
+            <div class="hud-card-actions">
+              <button type="button" class="btn primary btn-sm" onclick="document.getElementById('loadDemoScenariosBtn')?.click()">Load Demo</button>
+            </div>
+          `;
+        }
       } else {
         const uw = getWindowUrgencyInfo(nextBatch);
         const cd = formatCountdown(nextBatch.pickup_deadline);
@@ -1022,7 +1119,9 @@
     });
 
     if (!visible.length) {
-      grid.innerHTML = emptyState("No matching batches", "Adjust filters or Load Demo.");
+      grid.innerHTML = authMode === "real" && !currentUser
+        ? signInEmptyState("Sign in to browse surplus batches", "Live listings, pickup windows, and claiming actions require an authenticated session.")
+        : emptyState("No matching batches", "Adjust filters or Load Demo.");
       return;
     }
 
@@ -1093,9 +1192,10 @@
     if (!container) return;
 
     try {
+      const canReadAudit = authMode === "demo" || Boolean(currentUser);
       const [batch, auditRes] = await Promise.all([
         api(`/api/listings/${lid}`),
-        api(`/api/audit?listing_id=${lid}`).catch(() => ({ events: [] })),
+        canReadAudit ? api(`/api/audit?listing_id=${lid}`).catch(() => ({ events: [] })) : Promise.resolve({ events: [] }),
       ]);
       activeInspectorBatch = batch;
       rememberListingNames([batch]);
@@ -1249,6 +1349,7 @@
             ${isOwner ? `<div id="inspectorVolunteerOffers" class="stack" data-listing="${batch.id}"></div>` : ""}
 
             <div class="card-actions" style="margin-top:8px;">
+              ${authMode === "real" && !currentUser ? `<button type="button" class="btn primary btn-sm" data-open-auth="login">Sign in to act</button>` : ""}
               ${isOwner && batch.status === "available" ? `<button type="button" class="icon-btn-sm" aria-label="Cancel Listing" data-tip="Cancel unclaimed batch" onclick="cancelListing(${batch.id})">${UI_ICONS.cancel}</button>` : ""}
               ${(isOwner || isAdmin) && ["available", "claimed"].includes(batch.status) && !batch.flagged_unsafe ? `<button type="button" class="icon-btn-sm" aria-label="Flag Unsafe" data-tip="Flag & remove unsafe/spoiled batch" onclick="openFlagUnsafeModal(${batch.id})">${UI_ICONS.flag}</button>` : ""}
             </div>
@@ -1343,15 +1444,28 @@
     if (adminCard) adminCard.classList.toggle("hidden", currentUser?.role !== "admin");
     if (!isCanteenOrAdmin) {
       notice.classList.remove("hidden");
-      notice.innerHTML = `
-        <span>Currently acting as <strong>${escapeHtml(currentUser?.name || "Visitor")} (${escapeHtml(humanize(currentUser?.role || ""))})</strong>. ${authMode === "demo" ? "Switch to a Donor Canteen to publish surplus or confirm handovers." : "Only donor organisation accounts publish surplus or confirm handovers."}</span>
-        ${authMode === "demo" ? `<button type="button" class="btn primary btn-sm" onclick="switchDemoUserByRole('canteen')">Switch to Central Canteen</button>` : ""}
-      `;
+      if (authMode === "demo") {
+        notice.innerHTML = `
+          <span>Currently acting as <strong>${escapeHtml(currentUser?.name || "Visitor")} (${escapeHtml(humanize(currentUser?.role || ""))})</strong>. Switch to a Donor Canteen to publish surplus or confirm handovers.</span>
+          <button type="button" class="btn primary btn-sm" onclick="switchDemoUserByRole('canteen')">Switch to Central Canteen</button>
+        `;
+      } else if (!currentUser) {
+        notice.innerHTML = `
+          <span>Sign in with a <strong>Donor Canteen</strong> account to publish surplus batches or confirm pickup handovers.</span>
+          <button type="button" class="btn primary btn-sm" data-open-auth="login">Sign in</button>
+        `;
+      } else {
+        notice.innerHTML = `
+          <span>Currently acting as <strong>${escapeHtml(currentUser.name)} (${escapeHtml(humanize(currentUser.role))})</strong>. Only donor organisation accounts publish surplus or confirm handovers.</span>
+        `;
+      }
     } else {
       notice.classList.add("hidden");
     }
     // Demo-only role switching; with real accounts these buttons could never work, so they are hidden.
-    actions.innerHTML = authMode === "demo" ? `<button type="button" class="btn secondary btn-sm" onclick="switchDemoUserByRole('admin')">Switch to Admin</button>` : "";
+    actions.innerHTML = authMode === "demo"
+      ? `<button type="button" class="btn secondary btn-sm" onclick="switchDemoUserByRole('admin')">Switch to Admin</button>`
+      : "";
   }
 
   function prefillPostWindow() {
@@ -1368,7 +1482,13 @@
 
   async function loadMyListings() {
     const listEl = document.getElementById("myListingsList");
-    if (!listEl || !currentUser) return;
+    if (!listEl) return;
+    if (!currentUser) {
+      listEl.innerHTML = authMode === "real"
+        ? signInEmptyState("Sign in to view donor listings", "Sign in as a donor canteen to track active postings and 4-digit handover codes.")
+        : emptyState("No active user");
+      return;
+    }
     try {
       const rows = await api("/api/my/listings");
       rememberListingNames(rows);
@@ -1416,10 +1536,21 @@
         : `<span>Your individual account is <strong>pending admin approval</strong>. Requests and volunteer offers unlock once approved.</span>`;
     } else if (!isAgency) {
       notice.classList.remove("hidden");
-      notice.innerHTML = `
-        <span>Currently acting as <strong>${escapeHtml(currentUser?.name || "Visitor")} (${escapeHtml(humanize(currentUser?.role || ""))})</strong>. ${authMode === "demo" ? "Switch to a Verified Receiver NGO to broadcast demands or claim surplus." : "Receiver organisations claim surplus; receivers and individuals post food requests."}</span>
-        ${authMode === "demo" ? `<button type="button" class="btn primary btn-sm" onclick="switchDemoUserByRole('agency')">Switch to Helping Hands NGO</button>` : ""}
-      `;
+      if (authMode === "demo") {
+        notice.innerHTML = `
+          <span>Currently acting as <strong>${escapeHtml(currentUser?.name || "Visitor")} (${escapeHtml(humanize(currentUser?.role || ""))})</strong>. Switch to a Verified Receiver NGO to broadcast demands or claim surplus.</span>
+          <button type="button" class="btn primary btn-sm" onclick="switchDemoUserByRole('agency')">Switch to Helping Hands NGO</button>
+        `;
+      } else if (!currentUser) {
+        notice.innerHTML = `
+          <span>Sign in with a <strong>Receiver NGO</strong> or <strong>Individual</strong> account to post food requests, claim surplus, or offer volunteer help.</span>
+          <button type="button" class="btn primary btn-sm" data-open-auth="login">Sign in</button>
+        `;
+      } else {
+        notice.innerHTML = `
+          <span>Currently acting as <strong>${escapeHtml(currentUser.name)} (${escapeHtml(humanize(currentUser.role))})</strong>. Receiver organisations claim surplus; receivers and individuals post food requests.</span>
+        `;
+      }
     } else {
       notice.classList.add("hidden");
     }
@@ -1490,6 +1621,10 @@
   function renderDemandsSection() {
     const listEl = document.getElementById("demandList");
     if (!listEl) return;
+    if (authMode === "real" && !currentUser) {
+      listEl.innerHTML = signInEmptyState("Sign in to view receiver demands", "Active zone demand tags require a signed-in account.");
+      return;
+    }
     if (!openDemands.length) {
       listEl.innerHTML = emptyState("No open demand requests", "Receivers (agencies or individuals) can post food requests above.");
       return;
@@ -1522,7 +1657,14 @@
   async function loadHistory() {
     const claimsEl = document.getElementById("claimsList");
     const eventsEl = document.getElementById("eventsList");
-    if (!claimsEl || !eventsEl || !currentUser) return;
+    if (!claimsEl || !eventsEl) return;
+    if (!currentUser) {
+      claimsEl.innerHTML = authMode === "real"
+        ? signInEmptyState("Sign in to view receiver claims", "Sign in with a verified receiver agency account to inspect claims and codes.")
+        : emptyState("No active user");
+      eventsEl.innerHTML = "";
+      return;
+    }
     try {
       const data = await api("/api/history");
       const claims = data.claims || [];
@@ -1571,10 +1713,19 @@
     const badge = document.getElementById(target === "receiver" ? "receiverProfileStatusBadge" : "profileStatusBadge");
     const errBox = document.getElementById(target === "receiver" ? "receiverProfileError" : "profileError");
     const rejBox = document.getElementById(target === "receiver" ? "receiverProfileRejectionNote" : "profileRejectionNote");
-    if (!form || !badge || !currentUser) return;
+    if (!form || !badge) return;
 
     errBox.classList.add("hidden");
     rejBox.classList.add("hidden");
+
+    if (!currentUser) {
+      badge.innerHTML = authMode === "real"
+        ? `<span class="sig-dot amber"></span>Sign in required`
+        : `<span class="sig-dot amber"></span>No active user`;
+      badge.className = "status-badge";
+      form.querySelectorAll("input, button").forEach((el) => (el.disabled = true));
+      return;
+    }
 
     const allowedRole = target === "receiver" ? "agency" : "canteen";
     if (currentUser.role !== allowedRole) {
@@ -1713,8 +1864,10 @@
     if (!pendingEl || !resolvedEl) return;
 
     if (!currentUser || !["canteen", "admin"].includes(currentUser.role)) {
-      if (countPill) { countPill.textContent = "Donor/Admin only"; countPill.className = "status-badge neutral"; }
-      pendingEl.innerHTML = emptyState("For donors and admins", "Switch to Central Canteen or Admin to process missed-pickup recovery.");
+      if (countPill) { countPill.textContent = authMode === "real" && !currentUser ? "Sign in required" : "Donor/Admin only"; countPill.className = "status-badge neutral"; }
+      pendingEl.innerHTML = authMode === "real" && !currentUser
+        ? signInEmptyState("Sign in for no-show recovery", "Donor canteens and administrators can relist or expire missed pickups.")
+        : emptyState("For donors and admins", authMode === "demo" ? "Switch to Central Canteen or Admin to process missed-pickup recovery." : "Sign in with a donor canteen or admin account to process missed pickups.");
       resolvedEl.innerHTML = "";
       return;
     }
@@ -1835,7 +1988,19 @@
     const eventsEl = document.getElementById("auditEventsList");
     const banner = document.getElementById("auditIntegrityBanner");
     const integrityText = document.getElementById("auditIntegrityText");
-    if (!eventsEl || !currentUser) return;
+    if (!eventsEl) return;
+    if (!currentUser) {
+      if (banner && integrityText) {
+        banner.classList.remove("warn");
+        integrityText.textContent = authMode === "real"
+          ? "Sign in to inspect the append-only SHA-256 audit chain."
+          : "Select an account to view audit events.";
+      }
+      eventsEl.innerHTML = authMode === "real"
+        ? signInEmptyState("Sign in to inspect audit trail", "Audit events require an authenticated canteen, receiver NGO, or admin session.")
+        : emptyState("No active user");
+      return;
+    }
 
     try {
       const qs = buildAuditQueryParams().toString();
@@ -1871,7 +2036,13 @@
 
   async function loadReceipts() {
     const el = document.getElementById("receiptsList");
-    if (!el || !currentUser) return;
+    if (!el) return;
+    if (!currentUser) {
+      el.innerHTML = authMode === "real"
+        ? signInEmptyState("Sign in to view handover receipts", "Handover receipts become visible after signing in.")
+        : emptyState("No active user");
+      return;
+    }
     try {
       const receipts = await api("/api/receipts");
       const batchVal = document.getElementById("auditBatchFilter")?.value;
@@ -1986,7 +2157,7 @@
   async function exportDemoEvidence() {
     try {
       const qs = buildAuditQueryParams().toString();
-      const bundle = await api(`/api/audit/export${qs ? `?${qs}` : ""}`);
+      const bundle = await api(`/api/audit/export${qs ? `?${qs}` : ""}`, { promptAuth: true });
       triggerFileDownload("platerelay-audit-evidence.json", JSON.stringify(bundle, null, 2), "application/json");
       showToast(`Exported ${bundle.events.length} audit events and ${bundle.handover_receipts.length} receipts.`);
     } catch (err) {
@@ -2037,7 +2208,7 @@
 
   window.simulateCompetingRace = async (listingId) => {
     try {
-      const res = await api(`/api/listings/${listingId}/simulate-race`, { method: "POST" });
+      const res = await api(`/api/listings/${listingId}/simulate-race`, { method: "POST", promptAuth: true });
       showToast(`Atomic race: ${res.winner.agency_name} won; ${res.loser.agency_name} received 409 conflict.`);
       showClaimConflictModal(
         `${res.loser.agency_name} raced for #PR-${listingId}, but ${res.winner.agency_name} acquired the atomic lock first.`,
@@ -2546,6 +2717,12 @@
 
     // Authentication (session login/register/logout; demo selector is separate)
     document.getElementById("authBtn")?.addEventListener("click", () => showAuthModal("login"));
+    document.addEventListener("click", (e) => {
+      const trigger = e.target.closest("[data-open-auth]");
+      if (!trigger) return;
+      const mode = trigger.getAttribute("data-open-auth") === "register" ? "register" : "login";
+      showAuthModal(mode);
+    });
     document.getElementById("authCloseBtn")?.addEventListener("click", hideAuthModal);
     document.getElementById("authTabLogin")?.addEventListener("click", () => setAuthTab("login"));
     document.getElementById("authTabRegister")?.addEventListener("click", () => setAuthTab("register"));
@@ -2654,7 +2831,6 @@
         onNavigate: navigateTo,
       });
     }
-    await loadClock();
 
     let authenticated = false;
     try {
@@ -2685,7 +2861,6 @@
             signedOut = true;
             updateAuthUI();
             updateUserBadge();
-            showAuthModal("login");
           } else {
             throw err;
           }
@@ -2696,13 +2871,10 @@
       csrfToken = null;
       signedOut = true;
       updateAuthUI();
-      showAuthModal("login");
-      showAuthError(friendlyError(err));
     }
-    if (authenticated) {
-      await loadUsers();
-      await refreshAllViews();
-    }
+    await loadClock();
+    await loadUsers();
+    await refreshAllViews();
 
     // Pre-populate clean time defaults anchored on active clock
     prefillPostWindow();

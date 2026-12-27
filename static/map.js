@@ -45,6 +45,9 @@
     batches: [],
     demands: [],
     introTimer: null,
+    introFlyTimer: null,
+    introFlyToken: 0,
+    introStartedOnce: false,
     orbitRaf: null,
     userInteracting: false,
     inIntro: false,
@@ -392,8 +395,14 @@
     }
   }
 
-  function skipIntro() {
+  function clearIntroTimers() {
     clearTimeout(state.introTimer);
+    clearTimeout(state.introFlyTimer);
+    state.introFlyToken += 1;
+  }
+
+  function skipIntro() {
+    clearIntroTimers();
     setIntroUi(false);
     stopGlobeSpin();
     if (state.map && !state.useFallbackCanvas) {
@@ -421,14 +430,27 @@
 
     if (state.useFallbackCanvas || !state.map) {
       setIntroUi(true);
-      clearTimeout(state.introTimer);
-      state.introTimer = setTimeout(() => setIntroUi(false), 1500);
+      clearIntroTimers();
+      const token = state.introFlyToken;
+      state.introTimer = setTimeout(() => {
+        if (state.introFlyToken === token) setIntroUi(false);
+      }, 950);
       return;
     }
 
-    clearTimeout(state.introTimer);
+    clearIntroTimers();
+    const myToken = state.introFlyToken;
     stopGlobeSpin();
     setIntroUi(true);
+
+    // Wait briefly if the initial style hasn't finished loading yet so the globe projection
+    // renders before flying smoothly down to Bengaluru street view.
+    if (!state.styleLoaded && !forceReplay) {
+      state.introTimer = setTimeout(() => {
+        if (state.inIntro && state.introFlyToken === myToken) setIntroUi(false);
+      }, 4200);
+      return;
+    }
 
     state.map.jumpTo({
       center: GLOBE_CENTER,
@@ -438,12 +460,21 @@
       padding: { top: 0, bottom: 0, left: 0, right: 0 },
     });
 
-    window.setTimeout(() => {
-      if (!state.inIntro || !state.map) return;
+    state.introFlyTimer = window.setTimeout(() => {
+      if (!state.inIntro || !state.map || state.introFlyToken !== myToken) return;
       state.viewMode = "street";
       document.querySelectorAll("[data-map-mode]").forEach((b) =>
         b.classList.toggle("active", b.dataset.mapMode === "street")
       );
+      state.map.once("moveend", () => {
+        if (!state.inIntro || state.introFlyToken !== myToken) return;
+        clearTimeout(state.introTimer);
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            if (state.inIntro && state.introFlyToken === myToken) setIntroUi(false);
+          });
+        });
+      });
       state.map.flyTo({
         center: CITY_CENTER,
         zoom: 12.25,
@@ -455,11 +486,11 @@
         speed: 1.2,
         essential: true,
       });
-    }, 180);
+    }, 220);
 
     state.introTimer = setTimeout(() => {
-      setIntroUi(false);
-    }, 2100);
+      if (state.inIntro && state.introFlyToken === myToken) setIntroUi(false);
+    }, 2900);
   }
 
   // ---- Fallback 2D Canvas (when WebGL or external network unreachable) --
@@ -469,8 +500,14 @@
     document.getElementById("realMap")?.classList.add("hidden");
     document.getElementById("mapCanvas")?.classList.remove("hidden");
     document.getElementById("mapPinsLayer")?.classList.remove("hidden");
-    setIntroUi(false);
     drawFallbackScene();
+    clearIntroTimers();
+    const token = state.introFlyToken;
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        if (state.introFlyToken === token) setIntroUi(false);
+      });
+    });
   }
 
   function drawFallbackScene() {
@@ -556,6 +593,10 @@
         applySculpturalStyle(map);
         ensureRelayLayers();
         syncMarkers();
+        if (!state.introStartedOnce) {
+          state.introStartedOnce = true;
+          if (state.inIntro) startIntro(false);
+        }
       });
 
       map.on("error", () => {
@@ -581,7 +622,7 @@
 
     document.querySelectorAll("[data-map-mode]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        clearTimeout(state.introTimer);
+        clearIntroTimers();
         state.userInteracting = false;
         setIntroUi(false);
         setViewMode(btn.dataset.mapMode || "street", false);

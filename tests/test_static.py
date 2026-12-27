@@ -18,7 +18,7 @@ def test_home_serves_animated_intro_page(client):
     text = response.get_data(as_text=True)
     assert "Nourishment" in text
     assert "PlateRelay does not certify food safety." in text
-    assert '<a class="pill-btn" href="/app">Open App</a>' in text
+    assert "Open App" not in text
     assert '<a class="pill-btn primary" id="nav-get-started" href="/get-started">Get Started</a>' in text
 
 
@@ -70,7 +70,7 @@ def test_story_serves_scroll_homepage(client):
     text = response.get_data(as_text=True)
     assert "Nourishment" in text
     assert "PlateRelay does not certify food safety." in text
-    assert '<a class="pill-btn" href="/app">Open App</a>' in text
+    assert "Open App" not in text
     assert '<a class="pill-btn primary" id="nav-get-started" href="/get-started">Get Started</a>' in text
     # Get Started lives in the top bar only; the dock has no Get Started button.
     dock = text[text.index('class="journey-dock"'):]
@@ -132,9 +132,15 @@ def test_static_assets_are_served(client):
     map_js = client.get("/static/map.js").get_data(as_text=True)
     assert "openfreemap.org" in map_js
     assert 'type: "globe"' in map_js
+    assert 'once("moveend"' in map_js
+    assert ".hud-left .hud-card" in css
+    assert "translateX(-84px)" in css
+    assert 'class="map-hub-stage is-intro"' in client.get("/app").get_data(as_text=True)
     assert client.get("/static/favicon.svg").status_code == 200
 
     js = client.get("/static/app.js").get_data(as_text=True)
+    assert "options.promptAuth" in js
+    assert "/api/directory-counts" in js
     for token in (
         "/api/my/listings",
         "/api/batches",
