@@ -186,3 +186,29 @@ def test_safety_checklist_api(client):
         "temperature", "handling", "allergens", "times", "transport",
     }
     assert all(item["label"] and item["detail"] for item in data["items"])
+
+
+def test_listing_photo_is_in_app_camera_only(client):
+    html = client.get("/app").get_data(as_text=True)
+    js = client.get("/static/app.js").get_data(as_text=True)
+    # No gallery/file upload anywhere in the app shell.
+    assert 'type="file"' not in html and "postPhotoInput" not in html + js
+    for el in ("photoOpenCameraBtn", "photoTakeBtn", "photoCancelBtn", "photoRemoveBtn", "photoVideo"):
+        assert f'id="{el}"' in html
+    assert "getUserMedia" in js and "geolocation.getCurrentPosition" in js
+    # The photo is only sent together with the device location.
+    assert "photo: selectedPhotoDataUrl, photo_location: selectedPhotoLocation" in js
+    assert "Captured in app" in js and "location reported by the device" in js
+    photo_ui = html[html.index('id="photoCapture"'):html.index('id="postPhotoPreview"')]
+    assert "verified" not in photo_ui.lower()
+
+
+def test_info_buttons_work_on_tap(client):
+    js = client.get("/static/app.js").get_data(as_text=True)
+    assert 'btn.id === "complianceInfoBtn" || btn.textContent.trim() === "?"' in js
+
+
+def test_story_has_no_stale_plate_copy(client):
+    text = client.get("/story").get_data(as_text=True)
+    assert "tilt the stoneware plate" not in text
+    assert "Watch the canteen pack the batch and post it." in text

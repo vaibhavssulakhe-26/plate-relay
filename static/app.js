@@ -126,6 +126,8 @@
   let currentRoute = { view: "home", batchId: null };
   let activeInspectorBatch = null;
   let selectedPhotoDataUrl = null;
+  let selectedPhotoLocation = null;
+  let cameraStream = null;
   let countdownTimer = null;
 
   let pendingClaimListingId = null;
@@ -357,6 +359,7 @@
   window.navigateTo = navigateTo;
 
   async function syncRouteView() {
+    stopCamera();
     currentRoute = parseLocation();
     applyQueryFromUrl();
 
@@ -1142,6 +1145,7 @@
               </div>
             </div>
             ${batch.photo_url ? `<img class="listing-photo" src="${escapeHtml(batch.photo_url)}" alt="${escapeHtml(batch.food_name)}" style="margin-bottom:10px;" />` : ""}
+            ${batch.photo_url && batch.photo_capture ? `<p class="capture-meta">${escapeHtml(batch.photo_capture.label || "Captured in app")} · ${fmtDate(batch.photo_capture.captured_at)}${batch.photo_capture.approx_lat != null ? ` · approx. ${Number(batch.photo_capture.approx_lat).toFixed(2)}°, ${Number(batch.photo_capture.approx_lng).toFixed(2)}°` : ""} · location reported by the device</p>` : ""}
             ${batch.window_caution ? `<div class="window-caution-box" style="margin-bottom:8px;">${escapeHtml(batch.window_caution)}</div>` : ""}
             <div class="kv-list">
               ${kvRow("Quantity", `<span class="tabular-nums">${escapeHtml(batch.quantity)}</span>`)}
@@ -1996,35 +2000,60 @@
     document.getElementById("rejectProfileModal").classList.remove("hidden");
   };
 
-  // ---- Photo Auto-Resize (< 200 KB) & Surplus Composer ------------------
-  async function resizeImageUnder200KB(file) {
-    const maxBytes = 200 * 1024;
-    const img = new Image();
-    const objectUrl = URL.createObjectURL(file);
-    try {
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = reject;
-        img.src = objectUrl;
-      });
-    } finally {
-      URL.revokeObjectURL(objectUrl);
-    }
+  // ---- In-app photo capture (camera only, no gallery) + device location ----
+  // The photo is optional. It is attached only together with the device location; if the
+  // camera or location is refused, the listing can still be published without a photo.
+  function photoStatus(text) {
+    const el = document.getElementById("postPhotoPreview");
+    if (el) el.textContent = text || "";
+  }
 
-    let width = img.naturalWidth;
-    let height = img.naturalHeight;
+  function setPhotoUi(mode) {
+    const show = (id, on) => document.getElementById(id)?.classList.toggle("hidden", !on);
+    show("photoOpenCameraBtn", mode === "idle");
+    show("photoTakeBtn", mode === "live");
+    show("photoCancelBtn", mode === "live");
+    show("photoRemoveBtn", mode === "captured");
+    show("photoVideo", mode === "live");
+    show("photoPreviewImg", mode === "captured");
+  }
+
+  function stopCamera() {
+    if (cameraStream) {
+      cameraStream.getTracks().forEach((t) => t.stop());
+      cameraStream = null;
+    }
+    const video = document.getElementById("photoVideo");
+    if (video) {
+      video.srcObject = null;
+      if (!selectedPhotoDataUrl) setPhotoUi("idle");
+    }
+  }
+
+  function clearCapturedPhoto() {
+    selectedPhotoDataUrl = null;
+    selectedPhotoLocation = null;
+    const img = document.getElementById("photoPreviewImg");
+    if (img) img.removeAttribute("src");
+    setPhotoUi("idle");
+  }
+
+  function frameToJpegUnder200KB(video) {
+    const maxBytes = 200 * 1024;
+    let width = video.videoWidth;
+    let height = video.videoHeight;
+    if (!width || !height) throw new Error("The camera is not ready yet.");
     if (width > 1024 || height > 1024) {
       const scale = 1024 / Math.max(width, height);
       width = Math.round(width * scale);
       height = Math.round(height * scale);
     }
-
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
     for (let attempt = 0; attempt < 6; attempt++) {
       canvas.width = Math.max(1, width);
       canvas.height = Math.max(1, height);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       for (const q of [0.85, 0.72, 0.6, 0.45, 0.35]) {
         const dataUrl = canvas.toDataURL("image/jpeg", q);
         const approxBytes = Math.ceil((dataUrl.split(",")[1].length * 3) / 4);
@@ -2033,7 +2062,76 @@
       width = Math.round(width * 0.8);
       height = Math.round(height * 0.8);
     }
-    throw new Error("Could not resize photo under 200 KB.");
+    throw new Error("Could not make the photo small enough (under 200 KB).");
+  }
+
+  function getDeviceLocation() {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject(new Error("Location is not available in this browser."));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          if (Number.isFinite(pos.coords.accuracy) && pos.coords.accuracy > 0) loc.accuracy_m = Math.min(100000, pos.coords.accuracy);
+          resolve(loc);
+        },
+        (err) => reject(new Error(err && err.code === 1 ? "Location permission was refused." : "Could not get your location.")),
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    });
+  }
+
+  async function openCamera() {
+    clearCapturedPhoto();
+    if (!navigator.mediaDevices?.getUserMedia) {
+      photoStatus("This browser cannot open the camera here. You can publish without a photo.");
+      return;
+    }
+    try {
+      cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+      const video = document.getElementById("photoVideo");
+      const takeBtn = document.getElementById("photoTakeBtn");
+      if (takeBtn) takeBtn.disabled = true;  // enabled once the camera delivers a frame
+      video.addEventListener("loadeddata", () => { if (takeBtn) takeBtn.disabled = false; }, { once: true });
+      video.srcObject = cameraStream;
+      setPhotoUi("live");
+      photoStatus("Starting the camera...");
+      await video.play();
+      photoStatus("Camera is on. Point it at the food and press Take photo.");
+    } catch (err) {
+      stopCamera();
+      setPhotoUi("idle");
+      photoStatus(err && err.name === "NotAllowedError"
+        ? "Camera permission was refused. You can publish without a photo."
+        : "Could not open the camera. You can publish without a photo.");
+    }
+  }
+
+  async function takePhoto() {
+    const video = document.getElementById("photoVideo");
+    let shot;
+    try {
+      shot = frameToJpegUnder200KB(video);
+    } catch (err) {
+      photoStatus(err.message);
+      return;
+    }
+    stopCamera();
+    photoStatus("Photo taken. Asking for your location...");
+    try {
+      const loc = await getDeviceLocation();
+      selectedPhotoDataUrl = shot.dataUrl;
+      selectedPhotoLocation = loc;
+      document.getElementById("photoPreviewImg").src = shot.dataUrl;
+      setPhotoUi("captured");
+      const acc = loc.accuracy_m ? ` (±${Math.round(loc.accuracy_m)} m)` : "";
+      photoStatus(`Photo ready, ${Math.round(shot.approxBytes / 1024)} KB. Location attached${acc}, as reported by your device.`);
+    } catch (err) {
+      clearCapturedPhoto();
+      photoStatus(`${err.message} The photo was not attached; you can still publish without it.`);
+    }
   }
 
   function updatePublishState() {
@@ -2224,26 +2322,19 @@
 
     document.getElementById("prefillWindowBtn")?.addEventListener("click", prefillPostWindow);
 
-    document.getElementById("postPhotoInput")?.addEventListener("change", async (e) => {
-      selectedPhotoDataUrl = null;
-      const preview = document.getElementById("postPhotoPreview");
-      if (preview) preview.textContent = "";
-      const file = e.target.files?.[0];
-      if (!file) return;
-      if (!["image/jpeg", "image/png"].includes(file.type)) {
-        showToast("Only JPEG or PNG photos allowed.", true);
-        e.target.value = "";
-        return;
-      }
-      try {
-        const { dataUrl, approxBytes } = await resizeImageUnder200KB(file);
-        selectedPhotoDataUrl = dataUrl;
-        if (preview) preview.textContent = `Prepared photo: ${Math.round(approxBytes / 1024)} KB JPEG`;
-      } catch (err) {
-        showToast(friendlyError(err), true);
-        e.target.value = "";
-      }
+    // Info-only buttons (the header ⓘ and the "?" buttons) only had hover tooltips, so tapping
+    // them on a phone did nothing. Show the same text as a toast on click/tap as well.
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-tip]");
+      if (!btn || btn.hasAttribute("onclick")) return;
+      if (btn.id === "complianceInfoBtn" || btn.textContent.trim() === "?") showToast(btn.dataset.tip);
     });
+
+    document.getElementById("photoOpenCameraBtn")?.addEventListener("click", openCamera);
+    document.getElementById("photoTakeBtn")?.addEventListener("click", takePhoto);
+    document.getElementById("photoCancelBtn")?.addEventListener("click", () => { stopCamera(); clearCapturedPhoto(); photoStatus(""); });
+    document.getElementById("photoRemoveBtn")?.addEventListener("click", () => { clearCapturedPhoto(); photoStatus("Photo removed."); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) stopCamera(); });
 
     const postForm = document.getElementById("postForm");
     if (postForm) {
@@ -2271,13 +2362,13 @@
               checklist_accepted: true,
               ...(fd.get("pickup_start") ? { pickup_start: toIsoWithOffset(fd.get("pickup_start")) } : {}),
               ...(fd.get("expires_at") ? { expires_at: toIsoWithOffset(fd.get("expires_at")) } : {}),
-              ...(selectedPhotoDataUrl ? { photo: selectedPhotoDataUrl } : {}),
+              ...(selectedPhotoDataUrl && selectedPhotoLocation ? { photo: selectedPhotoDataUrl, photo_location: selectedPhotoLocation } : {}),
             }),
           });
           e.target.reset();
-          selectedPhotoDataUrl = null;
-          const preview = document.getElementById("postPhotoPreview");
-          if (preview) preview.textContent = "";
+          stopCamera();
+          clearCapturedPhoto();
+          photoStatus("");
           updatePublishState();
           showToast("Surplus batch published!");
           await refreshAllViews();
@@ -2372,8 +2463,89 @@
     document.getElementById("loadDemoScenariosBtn")?.addEventListener("click", loadDemoScenarios);
   }
 
+  // ---- Body-Mounted Floating Tooltip (Never Clipped or Blocked) ---------
+  function initFloatingTooltips() {
+    let tipEl = document.getElementById("prTooltip");
+    if (!tipEl) {
+      tipEl = document.createElement("div");
+      tipEl.id = "prTooltip";
+      tipEl.className = "pr-tooltip";
+      tipEl.setAttribute("role", "tooltip");
+      tipEl.setAttribute("aria-hidden", "true");
+      document.body.appendChild(tipEl);
+    }
+    let activeTarget = null;
+
+    function hideTip() {
+      activeTarget = null;
+      tipEl.classList.remove("is-visible");
+      tipEl.setAttribute("aria-hidden", "true");
+    }
+
+    function showTip(target) {
+      const text = target && target.getAttribute("data-tip");
+      if (!text) {
+        hideTip();
+        return;
+      }
+      activeTarget = target;
+      tipEl.textContent = text;
+      tipEl.setAttribute("aria-hidden", "false");
+      tipEl.style.left = "0px";
+      tipEl.style.top = "0px";
+
+      const rect = target.getBoundingClientRect();
+      const tw = tipEl.offsetWidth || 160;
+      const th = tipEl.offsetHeight || 28;
+      const margin = 10;
+
+      const placeBelow = Boolean(target.closest(".pr-header-wrap")) || rect.top - th - 10 < margin;
+      let top = placeBelow ? rect.bottom + 8 : rect.top - th - 8;
+      if (top + th > window.innerHeight - margin) {
+        top = Math.max(margin, rect.top - th - 8);
+      }
+      if (top < margin) {
+        top = Math.min(window.innerHeight - th - margin, rect.bottom + 8);
+      }
+
+      let left = rect.left + rect.width / 2 - tw / 2;
+      left = Math.max(margin, Math.min(left, window.innerWidth - tw - margin));
+
+      tipEl.style.left = `${Math.round(left)}px`;
+      tipEl.style.top = `${Math.round(top)}px`;
+      tipEl.classList.add("is-visible");
+    }
+
+    document.addEventListener("mouseover", (e) => {
+      const t = e.target && e.target.closest ? e.target.closest("[data-tip]") : null;
+      if (t) showTip(t);
+    });
+    document.addEventListener("mouseout", (e) => {
+      if (!activeTarget) return;
+      const rel = e.relatedTarget;
+      const next = rel && rel.closest ? rel.closest("[data-tip]") : null;
+      if (!next || next !== activeTarget) {
+        if (next) showTip(next);
+        else hideTip();
+      }
+    });
+    document.addEventListener("focusin", (e) => {
+      const t = e.target && e.target.closest ? e.target.closest("[data-tip]") : null;
+      if (t) showTip(t);
+    });
+    document.addEventListener("focusout", (e) => {
+      if (!activeTarget) return;
+      const rel = e.relatedTarget;
+      if (!rel || !activeTarget.contains(rel)) hideTip();
+    });
+    document.addEventListener("mousedown", hideTip);
+    window.addEventListener("scroll", hideTip, true);
+    window.addEventListener("resize", hideTip);
+  }
+
   // ---- Boot Sequence ----------------------------------------------------
   (async function init() {
+    initFloatingTooltips();
     wireEvents();
     if (window.PlateRelayMap) {
       window.PlateRelayMap.init({

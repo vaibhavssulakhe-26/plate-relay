@@ -63,6 +63,11 @@ def init_db(path):
         "flagged_at": "TEXT",
         "flagged_by": "INTEGER",
         "lock_version": "INTEGER NOT NULL DEFAULT 1",
+        "photo_source": "TEXT",
+        "photo_lat": "REAL",
+        "photo_lng": "REAL",
+        "photo_accuracy_m": "REAL",
+        "photo_captured_at": "TEXT",
     }
     for name, ddl in added.items():
         if name not in columns:

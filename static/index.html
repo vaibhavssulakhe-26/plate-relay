@@ -450,11 +450,20 @@
                 <label class="span-2">Location *
                   <input type="text" name="location" placeholder="e.g. Central Canteen, Gate 2" required />
                 </label>
-                <label class="span-2">Photo (&lt;200 KB)
-                  <input type="file" id="postPhotoInput" accept="image/jpeg,image/png" />
-                </label>
+                <div class="span-2 photo-capture" id="photoCapture">
+                  <span class="photo-capture-label">Photo (optional, taken in the app)</span>
+                  <div class="photo-capture-actions">
+                    <button type="button" id="photoOpenCameraBtn" class="btn secondary btn-sm">Open camera</button>
+                    <button type="button" id="photoTakeBtn" class="btn primary btn-sm hidden">Take photo</button>
+                    <button type="button" id="photoCancelBtn" class="btn secondary btn-sm hidden">Cancel</button>
+                    <button type="button" id="photoRemoveBtn" class="btn secondary btn-sm hidden">Remove photo</button>
+                  </div>
+                  <video id="photoVideo" class="photo-video hidden" playsinline muted></video>
+                  <img id="photoPreviewImg" class="photo-preview hidden" alt="Photo taken in the app" />
+                  <p class="muted photo-capture-note">No gallery upload: the photo is taken with the camera here. Taking it asks for your location, which is stored with the photo as reported by your device. If the camera or location is refused, you can still publish without a photo.</p>
+                </div>
               </div>
-              <div id="postPhotoPreview" class="muted"></div>
+              <div id="postPhotoPreview" class="muted" aria-live="polite"></div>
 
               <fieldset class="checklist-fieldset">
                 <legend>Donor Checklist (Not Food-Safety Certification)</legend>
