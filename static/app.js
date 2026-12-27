@@ -1589,6 +1589,7 @@ if (exportEvidenceBtn) exportEvidenceBtn.onclick = exportDemoEvidence;
 userSelect.addEventListener("change", async () => {
   currentUser = users.find((u) => String(u.id) === userSelect.value);
   updateUserBadge();
+  applyRoleTabVisibility();
   await Promise.all([refreshAllViews(), loadProfile(), loadAdminProfiles()]);
 });
 
