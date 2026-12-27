@@ -382,6 +382,13 @@
       sec.classList.toggle("active", sec.dataset.view === currentRoute.view);
     });
 
+    const isMapRoute = currentRoute.view === "home";
+    document.body.classList.toggle("map-route", isMapRoute);
+    if (!isMapRoute) {
+      document.body.classList.remove("map-intro-active");
+      document.body.classList.add("map-intro-settled");
+    }
+
     const activeNavKey = currentRoute.view === "batchDetail" ? "batches" : currentRoute.view;
     document.querySelectorAll("[data-nav]").forEach((link) => {
       link.classList.toggle("active", link.dataset.nav === activeNavKey);

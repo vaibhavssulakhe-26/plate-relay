@@ -20,6 +20,11 @@
   </style>
 </head>
 <body>
+  <script>
+    if (/^\/(?:app\/?)?$/.test(location.pathname)) {
+      document.body.classList.add("map-route", "map-intro-active");
+    }
+  </script>
   <a class="skip-link" href="#mainContent">Skip to content</a>
 
   <!-- Calm White & Subtle Environmental-Green Glass Ambient Backdrop -->

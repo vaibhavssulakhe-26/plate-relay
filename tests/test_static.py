@@ -133,9 +133,15 @@ def test_static_assets_are_served(client):
     assert "openfreemap.org" in map_js
     assert 'type: "globe"' in map_js
     assert 'once("moveend"' in map_js
+    assert "map-intro-active" in map_js
     assert ".hud-left .hud-card" in css
     assert "translateX(-84px)" in css
-    assert 'class="map-hub-stage is-intro"' in client.get("/app").get_data(as_text=True)
+    assert "body.map-route.map-intro-active .pr-header-wrap" in css
+    assert "body.map-route.map-intro-active .sim-dock-wrap" in css
+    assert "0.3s" in css
+    app_html = client.get("/app").get_data(as_text=True)
+    assert 'class="map-hub-stage is-intro"' in app_html
+    assert "map-intro-active" in app_html
     assert client.get("/static/favicon.svg").status_code == 200
 
     js = client.get("/static/app.js").get_data(as_text=True)

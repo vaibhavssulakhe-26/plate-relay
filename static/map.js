@@ -120,6 +120,15 @@
     if (overlay) {
       overlay.classList.toggle("hidden-intro", !isIntro);
     }
+    const onMapPage = /^\/(?:app\/?)?$/.test(window.location.pathname);
+    if (onMapPage) {
+      document.body.classList.add("map-route");
+      document.body.classList.toggle("map-intro-active", isIntro);
+      document.body.classList.toggle("map-intro-settled", !isIntro);
+    } else {
+      document.body.classList.remove("map-intro-active");
+      document.body.classList.add("map-intro-settled");
+    }
   }
 
   function applySculpturalStyle(map) {
