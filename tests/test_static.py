@@ -20,7 +20,7 @@ def test_home_serves_homepage(client):
         "Surplus Food",
         "Turn Surplus Food",
         "New Smiles",
-        "Meals Relayed",
+        "Handovers Completed",
         "Verified NGOs",
         "static/home.css",
         "static/home.js",

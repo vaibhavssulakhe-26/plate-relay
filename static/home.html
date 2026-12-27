@@ -8,6 +8,18 @@
   <meta name="theme-color" content="#070b14" />
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/static/home.css" />
+  <!-- Three.js for the 3D scroll scene (pinned version, integrity-checked; loaded only when used). -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js"
+    },
+    "integrity": {
+      "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js": "sha384-9vh2m9jxTBz7Nzrn3F+w6G9U6cEKYWz38+lP7eUnwU1v/P+0IOKINWHo2k8Q4SnX",
+      "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.core.js": "sha384-VLRUfTdVxHZhG/FAIK9aHlL1CRYMWaGD5M8ifi/oH8xU4OLsSkV+BmRK97htvynD"
+    }
+  }
+  </script>
   <script>
   document.documentElement.classList.add("js");
   window.setTimeout(function () {
@@ -51,7 +63,7 @@
         <a href="/how-it-works">How It Works</a>
         <a href="/impact">Impact</a>
         <a href="/about">About</a>
-        <a class="btn btn--small btn--primary nav-cta" href="/get-started">Get Started</a>
+        <a class="btn btn--small btn--primary nav-cta" href="/app">Get Started</a>
       </nav>
     </div>
   </header>
@@ -80,7 +92,7 @@
           </p>
 
           <div class="hero__actions">
-            <a class="btn btn--primary btn--lg" href="/get-started">Get Started</a>
+            <a class="btn btn--primary btn--lg" href="/app">Get Started</a>
             <a class="btn btn--ghost btn--lg" href="/how-it-works">Watch How It Works</a>
           </div>
 
@@ -176,6 +188,59 @@
       </div>
     </section>
 
+    <section class="story" id="story" aria-labelledby="story-title" data-story>
+      <div class="story__stage" aria-hidden="true">
+        <canvas class="story__canvas" data-story-canvas></canvas>
+        <div class="story__fallback-art"></div>
+        <div class="story__progress"><span data-story-progress></span></div>
+      </div>
+
+      <div class="container story__intro">
+        <p class="eyebrow eyebrow--light">The relay, step by step</p>
+        <h2 id="story-title">One courtyard. Five steps from surplus to a full plate.</h2>
+        <p class="story__lede">Scroll to follow a tray of food from the canteen counter to a partner agency.</p>
+      </div>
+
+      <ol class="story__steps">
+        <li class="story-step" data-step="0">
+          <div class="story-step__card">
+            <span class="story-step__num">01</span>
+            <h3>Food is ready</h3>
+            <p>Service is ending and the counter still holds good, safely stored food.</p>
+          </div>
+        </li>
+        <li class="story-step" data-step="1">
+          <div class="story-step__card">
+            <span class="story-step__num">02</span>
+            <h3>The canteen posts it</h3>
+            <p>Food, quantity, allergens and a pickup window go up after the five-point safety checklist.</p>
+          </div>
+        </li>
+        <li class="story-step" data-step="2">
+          <div class="story-step__card">
+            <span class="story-step__num">03</span>
+            <h3>One agency claims it</h3>
+            <p>A verified agency accepts its own checklist, locks the listing and gets a 4-digit pickup code.</p>
+          </div>
+        </li>
+        <li class="story-step" data-step="3">
+          <div class="story-step__card">
+            <span class="story-step__num">04</span>
+            <h3>Handed over</h3>
+            <p>The canteen confirms the code at the counter, and a handover receipt is recorded.</p>
+          </div>
+        </li>
+        <li class="story-step" data-step="4">
+          <div class="story-step__card">
+            <span class="story-step__num">05</span>
+            <h3>Open the app</h3>
+            <p>Post surplus or claim food from the PlateRelay dashboard.</p>
+            <a class="btn btn--primary" href="/app">Open the app</a>
+          </div>
+        </li>
+      </ol>
+    </section>
+
     <section class="impact" id="impact" aria-labelledby="impact-title">
       <div class="container">
         <div class="section-head" data-reveal>
@@ -184,8 +249,7 @@
             <h2 id="impact-title">Real redistribution, measured where we can.</h2>
           </div>
           <p class="section-head__note">
-            Live numbers come from the Plate-Relay database. Where no measurement exists,
-            the card is labelled as a demo figure.
+            Every number here is read live from the PlateRelay database. No estimates, no demo figures.
           </p>
         </div>
 
@@ -193,15 +257,30 @@
           <article class="metric-card">
             <span class="metric-card__icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 8l-9-5-9 5v8l9 5 9-5V8Z" />
+                <path d="M3 8l9 5 9-5M12 13v8" />
+              </svg>
+            </span>
+            <p class="metric-card__value" data-stat-collected>—</p>
+            <p class="metric-card__label">Handovers Completed</p>
+            <p class="metric-card__foot">
+              <span class="chip chip--live" data-live-chip>Loading live</span>
+              <span>Listings collected</span>
+            </p>
+          </article>
+
+          <article class="metric-card">
+            <span class="metric-card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4 11h16a8 8 0 0 1-16 0Z" />
                 <path d="M8 7.5c0-1.4 1-2.2 2-2.2s2 .8 2 2.2M14 7.5c0-1.4 1-2.2 2-2.2s2 .8 2 2.2" />
               </svg>
             </span>
-            <p class="metric-card__value">12,480</p>
-            <p class="metric-card__label">Meals Relayed</p>
+            <p class="metric-card__value" data-stat-available>—</p>
+            <p class="metric-card__label">Available Now</p>
             <p class="metric-card__foot">
-              <span class="chip chip--demo">Demo figure</span>
-              <span>Illustrative total</span>
+              <span class="chip chip--live" data-live-chip>Loading live</span>
+              <span>Open listings</span>
             </p>
           </article>
 
@@ -223,51 +302,34 @@
           <article class="metric-card">
             <span class="metric-card__icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 12a8 8 0 1 1-2.3-5.6" />
-                <path d="M20 4v5h-5" />
+                <path d="M3 10l9-6 9 6" />
+                <path d="M5 10v10h14V10M10 20v-5h4v5" />
               </svg>
             </span>
-            <p class="metric-card__value">38.2<span> t</span></p>
-            <p class="metric-card__label">Food Waste Prevented</p>
+            <p class="metric-card__value"><span data-canteen-count>—</span></p>
+            <p class="metric-card__label">Approved Canteens</p>
             <p class="metric-card__foot">
-              <span class="chip chip--demo">Demo figure</span>
-              <span>Illustrative estimate</span>
-            </p>
-          </article>
-
-          <article class="metric-card">
-            <span class="metric-card__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="9" cy="8" r="3" />
-                <path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5" />
-                <path d="M16 5.5a3 3 0 0 1 0 5.8M17 14.8c2.2.6 3.5 2.3 3.5 4.7" />
-              </svg>
-            </span>
-            <p class="metric-card__value">9,600</p>
-            <p class="metric-card__label">Lives Nourished</p>
-            <p class="metric-card__foot">
-              <span class="chip chip--demo">Demo figure</span>
-              <span>Illustrative total</span>
+              <span class="chip chip--live" data-canteen-chip>Loading live</span>
+              <span>Donor canteens</span>
             </p>
           </article>
         </div>
 
         <div class="live-strip">
           <div class="live-strip__head">
-            <h3>Live platform snapshot</h3>
+            <h3>More from the live database</h3>
             <p class="live-strip__status" data-live-status role="status">Loading live numbers…</p>
           </div>
           <dl class="live-stats">
-            <div class="live-stat"><dt>Available now</dt><dd data-stat-available>—</dd></div>
-            <div class="live-stat"><dt>Claimed</dt><dd data-stat-claimed>—</dd></div>
-            <div class="live-stat"><dt>Collected</dt><dd data-stat-collected>—</dd></div>
+            <div class="live-stat"><dt>Claimed now</dt><dd data-stat-claimed>—</dd></div>
             <div class="live-stat"><dt>Missed pickups</dt><dd data-stat-missed>—</dd></div>
+            <div class="live-stat"><dt>Expired</dt><dd data-stat-expired>—</dd></div>
+            <div class="live-stat"><dt>Cancelled</dt><dd data-stat-cancelled>—</dd></div>
           </dl>
         </div>
 
         <p class="impact-footnote">
-          Demo figures are illustrative planning values, not measured achievements. Live values
-          refresh from <code>/api/users</code> and <code>/api/stats</code>.
+          Counts of listings and accounts only. PlateRelay does not estimate meals, weight or people served.
         </p>
       </div>
     </section>
@@ -361,7 +423,7 @@
           <h2 id="cta-title">Have surplus food, or a partner who does?</h2>
           <p>Canteens post surplus. Approved agencies claim it. Communities eat.</p>
           <div class="cta__actions">
-            <a class="btn btn--primary btn--lg" href="/get-started">Get Started</a>
+            <a class="btn btn--primary btn--lg" href="/app">Get Started</a>
             <a class="btn btn--ghost btn--lg" href="/app">Open the dashboard</a>
           </div>
           <p class="cta__note">Demo: role switching uses an X-User-Id header, not real authentication.</p>
@@ -396,13 +458,13 @@
         <a href="/how-it-works">How It Works</a>
         <a href="/impact">Impact</a>
         <a href="/about">About</a>
-        <a href="/get-started">Get Started</a>
+        <a href="/app">Get Started</a>
         <a href="/app">Dashboard</a>
       </nav>
 
       <div class="footer__meta">
         <p>© <span data-year>2026</span> PlateRelay. A demo food-rescue platform.</p>
-        <p class="footer__legal">PlateRelay does not certify food safety. Demo figures on this page are labelled.</p>
+        <p class="footer__legal">PlateRelay does not certify food safety.</p>
       </div>
     </div>
     <div class="footer__bottom">
@@ -414,5 +476,6 @@
   </footer>
 
   <script src="/static/home.js" defer></script>
+  <script type="module" src="/static/scene.js"></script>
 </body>
 </html>

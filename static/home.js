@@ -59,19 +59,23 @@
     });
   }
 
-  /* Live impact data: verified NGOs + platform snapshot */
+  /* Live impact data: every number comes from the API (no demo figures) */
   var ngoCount = document.querySelector("[data-ngo-count]");
   var ngoChip = document.querySelector("[data-ngo-chip]");
+  var canteenCount = document.querySelector("[data-canteen-count]");
+  var canteenChip = document.querySelector("[data-canteen-chip]");
+  var liveChips = document.querySelectorAll("[data-live-chip]");
   var status = document.querySelector("[data-live-status]");
-  var statEls = {
-    available: document.querySelector("[data-stat-available]"),
-    claimed: document.querySelector("[data-stat-claimed]"),
-    collected: document.querySelector("[data-stat-collected]"),
-    missed: document.querySelector("[data-stat-missed]")
-  };
+  var statNames = ["available", "claimed", "collected", "expired", "cancelled", "missed"];
 
   function format(value) {
     return new Intl.NumberFormat().format(value);
+  }
+
+  function setAll(selector, text) {
+    document.querySelectorAll(selector).forEach(function (el) {
+      el.textContent = text;
+    });
   }
 
   function loadJson(url) {
@@ -89,41 +93,51 @@
 
       if (usersResult.status === "fulfilled") {
         var users = Array.isArray(usersResult.value) ? usersResult.value : [];
-        var ngos = users.filter(function (user) {
-          return user.role === "agency" && user.approved && !user.blocked;
-        }).length;
-        if (ngoCount) ngoCount.textContent = format(ngos);
+        function countRole(role) {
+          return users.filter(function (user) {
+            return user.role === role && user.approved && !user.blocked;
+          }).length;
+        }
+        if (ngoCount) ngoCount.textContent = format(countRole("agency"));
+        if (canteenCount) canteenCount.textContent = format(countRole("canteen"));
         if (ngoChip) ngoChip.textContent = "Live";
+        if (canteenChip) canteenChip.textContent = "Live";
         liveSources += 1;
-      } else if (ngoChip) {
-        ngoChip.textContent = "Live unavailable";
+      } else {
+        if (ngoChip) ngoChip.textContent = "Unavailable";
+        if (canteenChip) canteenChip.textContent = "Unavailable";
       }
 
       if (statsResult.status === "fulfilled") {
         var stats = statsResult.value || {};
         var counts = stats.listings || {};
-        if (statEls.available) statEls.available.textContent = format(counts.available || 0);
-        if (statEls.claimed) statEls.claimed.textContent = format(counts.claimed || 0);
-        if (statEls.collected) statEls.collected.textContent = format(counts.collected || 0);
-        if (statEls.missed) statEls.missed.textContent = format(stats.missed_claims || 0);
+        statNames.forEach(function (name) {
+          var value = name === "missed" ? stats.missed_claims : counts[name];
+          setAll("[data-stat-" + name + "]", format(value || 0));
+        });
+        liveChips.forEach(function (chip) {
+          chip.textContent = "Live";
+        });
         liveSources += 1;
+      } else {
+        liveChips.forEach(function (chip) {
+          chip.textContent = "Unavailable";
+        });
       }
 
       if (status) {
         status.textContent =
           liveSources === 2
-            ? "Live from /api/users and /api/stats"
+            ? "Live from the PlateRelay database"
             : liveSources === 1
-              ? "Partial live data — one endpoint unavailable"
-              : "Live data unavailable — demo figures remain labelled";
+              ? "Some live numbers are unavailable right now"
+              : "Live numbers are unavailable right now";
       }
     });
   }
 
   loadImpact().catch(function () {
-    if (status) {
-      status.textContent = "Live data unavailable — demo figures remain labelled";
-    }
+    if (status) status.textContent = "Live numbers are unavailable right now";
   });
 
   /* Subtle scene parallax (pointer devices; touch is ignored) */
