@@ -129,6 +129,9 @@
       document.body.classList.remove("map-intro-active");
       document.body.classList.add("map-intro-settled");
     }
+    if (!isIntro) {
+      syncMarkers({ animate: true });
+    }
   }
 
   function applySculpturalStyle(map) {
@@ -285,7 +288,8 @@
     state.orbitRaf = window.requestAnimationFrame(tick);
   }
 
-  function syncMarkers() {
+  function syncMarkers(options = {}) {
+    const animate = Boolean(options.animate);
     if (state.useFallbackCanvas) {
       drawFallbackScene();
       return;
@@ -305,8 +309,9 @@
     const zoom = map.getZoom();
     state.wasClustered = zoom < CLUSTER_ZOOM_THRESHOLD;
 
-    // On Globe scale, show a single glowing hub cluster beacon so pins never collide horizontally
+    // On Globe scale, show a single glowing hub cluster beacon when settled
     if (zoom < CLUSTER_ZOOM_THRESHOLD) {
+      if (state.inIntro) return;
       const el = document.createElement("button");
       el.type = "button";
       el.className = "ml-globe-cluster";
@@ -323,7 +328,7 @@
     }
 
     const coordsMap = computeUserLngLats();
-    visibleUsers.forEach((u) => {
+    visibleUsers.forEach((u, idx) => {
       const lngLat = coordsMap.get(u.id);
       if (!lngLat) return;
       const isDonor = u.role === "canteen";
@@ -335,25 +340,42 @@
         ? myBatches.length
         : myBatches.length + state.demands.filter((d) => d.agency_id === u.id).length;
 
-      const el = document.createElement("button");
-      el.type = "button";
-      el.className = `ml-pin ${isDonor ? "is-donor" : "is-receiver"} ${urgent ? "is-urgent" : ""} ${u.blocked ? "is-blocked" : ""} ${state.selectedUserId === u.id ? "is-selected" : ""}`;
-      el.setAttribute("aria-label", `${u.name} (${isDonor ? "Donor" : "Receiver"})`);
-      el.innerHTML = `
-        <span class="ml-pin-pulse" aria-hidden="true"></span>
-        <span class="ml-pin-core">${isDonor ? "D" : "R"}</span>
-        <span class="ml-pin-label">${escapeHtml(u.name.split(" ").slice(0, 2).join(" "))}</span>
-        ${count > 0 ? `<span class="ml-pin-count tabular-nums">${count}</span>` : ""}
+      // Outer marker anchor holds ZERO CSS transforms/transitions so MapLibre keeps exact [lng, lat] pinned without lag.
+      const anchorEl = document.createElement("div");
+      anchorEl.className = `ml-pin-anchor ${state.selectedUserId === u.id ? "is-selected" : ""}`;
+      anchorEl.dataset.userId = String(u.id);
+
+      const pinBtn = document.createElement("button");
+      pinBtn.type = "button";
+      pinBtn.className = `ml-pin ${isDonor ? "is-donor" : "is-receiver"} ${urgent ? "is-urgent" : ""} ${u.blocked ? "is-blocked" : ""} ${state.selectedUserId === u.id ? "is-selected" : ""} ${animate ? "is-pop-enter" : ""}`;
+      pinBtn.style.setProperty("--pin-i", String(idx));
+      pinBtn.setAttribute("aria-label", `${u.name} (${isDonor ? "Donor" : "Receiver"})`);
+      pinBtn.innerHTML = `
+        <span class="ml-pin-card">
+          <span class="ml-pin-core">${isDonor ? "D" : "R"}</span>
+          <span class="ml-pin-label">${escapeHtml(u.name.split(" ").slice(0, 2).join(" "))}</span>
+          ${count > 0 ? `<span class="ml-pin-count tabular-nums">${count}</span>` : ""}
+        </span>
+        <span class="ml-pin-stem" aria-hidden="true"></span>
+        <span class="ml-pin-ground" aria-hidden="true">
+          <span class="ml-pin-pulse"></span>
+          <span class="ml-pin-dot"></span>
+        </span>
       `;
-      el.addEventListener("click", (ev) => {
+      pinBtn.addEventListener("click", (ev) => {
         ev.stopPropagation();
         state.selectedUserId = u.id;
-        syncMarkers();
+        document.querySelectorAll(".ml-pin-anchor").forEach((aEl) => {
+          const sel = aEl.dataset.userId === String(u.id);
+          aEl.classList.toggle("is-selected", sel);
+          aEl.querySelector(".ml-pin")?.classList.toggle("is-selected", sel);
+        });
         map.easeTo({ center: lngLat, zoom: Math.max(map.getZoom(), 12.6), padding: desktopPadding(), duration: 600 });
         if (typeof state.onSelectPin === "function") state.onSelectPin(u);
       });
+      anchorEl.appendChild(pinBtn);
 
-      const marker = new window.maplibregl.Marker({ element: el, anchor: "center" })
+      const marker = new window.maplibregl.Marker({ element: anchorEl, anchor: "bottom" })
         .setLngLat(lngLat)
         .addTo(map);
       state.markers.push(marker);
@@ -593,7 +615,7 @@
       map.on("zoom", () => {
         const nowClustered = map.getZoom() < CLUSTER_ZOOM_THRESHOLD;
         if (nowClustered !== state.wasClustered) {
-          syncMarkers();
+          syncMarkers({ animate: !nowClustered });
         }
       });
 
@@ -644,7 +666,7 @@
         document.querySelectorAll("[data-pin-filter]").forEach((b) =>
           b.classList.toggle("active", b === btn)
         );
-        syncMarkers();
+        syncMarkers({ animate: true });
       });
     });
 
@@ -661,7 +683,7 @@
     if (Array.isArray(batches)) state.batches = batches;
     if (Array.isArray(demands)) state.demands = demands;
     syncRelayRoutesData();
-    syncMarkers();
+    syncMarkers({ animate: state.markers.length === 0 });
   }
 
   function ensureRunning() {
