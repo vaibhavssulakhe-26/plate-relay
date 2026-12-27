@@ -19,12 +19,31 @@ def iso(dt):
 def connect(path):
     conn = sqlite3.connect(path, timeout=10)
     conn.row_factory = sqlite3.Row
+    # Foreign keys are per-connection in SQLite, so they must be set on every
+    # connection (including the short-lived ones simulate-race opens itself).
     conn.execute("PRAGMA foreign_keys = ON")
+    # Wait for a competing writer instead of failing at once with "database is
+    # locked"; the per-request expiry scan is the most frequent writer.
+    conn.execute("PRAGMA busy_timeout = 10000")
+    # WAL allows concurrent readers while a writer writes. NORMAL avoids a
+    # full sync per commit and is safe with WAL. Only apply it when this
+    # connection is actually in WAL mode (init_db enables it).
+    mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
+    if mode and mode.lower() == "wal":
+        conn.execute("PRAGMA synchronous = NORMAL")
     return conn
 
 
 def init_db(path):
     conn = connect(path)
+    # WAL is persistent in the database file. Enable it before any DDL/DML so
+    # this connection is not inside a transaction when the mode changes. If the
+    # filesystem does not support it (e.g. some network mounts), SQLite keeps
+    # the current journal mode and startup continues.
+    try:
+        conn.execute("PRAGMA journal_mode = WAL")
+    except sqlite3.OperationalError:
+        pass
     conn.executescript(SCHEMA.read_text())
     # Light migration for databases created before newer columns existed.
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(listings)")}

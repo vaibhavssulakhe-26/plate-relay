@@ -73,7 +73,11 @@ def expire_listings(conn, now=None):
             actor_name="Expiry Engine",
             reason=reason,
         )
-    conn.commit()
+    # Only commit when something actually expired. This runs before every API
+    # request, so an unconditional commit would turn a read path into a write
+    # lock on a healthy database.
+    if n:
+        conn.commit()
     return n
 
 

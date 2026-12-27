@@ -48,7 +48,7 @@ Sample data: a fresh DB gets 3 listings across the two approved canteens (set `P
 
 ## Run
 ```
-# If you ran an earlier version, delete the old platerelay.db first (schema changed).
+# Older databases are migrated in place on start (no need to delete platerelay.db).
 # A fresh DB gets demo users and 3 sample listings (set PLATERELAY_SAMPLES=0 to skip).
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
@@ -62,6 +62,87 @@ Open `http://127.0.0.1:8000/` (gunicorn) or `http://127.0.0.1:5000/` (dev server
 animated introduction homepage (`/`), click **Open App** for `/app` (the Map Hub), or jump directly to `/batches`, `/donor`, `/receiver`, and `/audit`.
 Set `PLATERELAY_DB` to change the SQLite file (default `platerelay.db`).
 API reference: [docs/API.md](docs/API.md). The frontend lives in `static/`.
+
+## Database
+
+PlateRelay uses one SQLite file (standard library `sqlite3`, no ORM, no database
+server). The schema is [`schema.sql`](schema.sql); connection handling and
+additive migrations live in [`db.py`](db.py), and the audit-log logic in
+[`audit.py`](audit.py).
+
+### Tables and relationships
+
+| Table | Purpose / key relationships |
+|---|---|
+| `users` | Actors. `id` PK; `role` in (`canteen`,`agency`,`admin`); `approved`, `blocked`, `zone`. |
+| `listings` | Surplus batches. `id` PK; `canteen_id` FK → `users.id`; status, pickup window (`pickup_start`/`pickup_deadline`), hard expiry (`expires_at`), `lock_version`, safety/flag columns, `relist_count`, `recovery_status`. One listing has 0–1 photos and many claims/events. |
+| `claims` | Agency claims. `id` PK; `listing_id` FK → `listings.id`; `agency_id` FK → `users.id`; status, `pickup_code`, `checklist_accepted_at`, `reason`. A partial unique index (`idx_one_active_claim`) allows at most one `active` claim per listing. |
+| `events` | The append-only audit log. `id` PK; `actor_id` FK → `users.id`; `listing_id` intentionally has **no** FK so sample-data resets can delete listings without breaking history; stores `seq`, `prev_hash`, `entry_hash` for the SHA-256 chain. Protected by `BEFORE UPDATE`/`BEFORE DELETE` triggers. **This is the audit table — there is no separate `audit_events` table**; the module is `audit.py`. |
+| `profiles` | One verification profile per canteen/agency: `user_id` PK FK → `users.id`, org/registration details, `status`, `rejection_reason`. |
+| `listing_photos` | Optional photo bytes: `listing_id` PK FK → `listings.id`, `mime` (JPEG/PNG), `data` BLOB (max 200 KB). |
+| `sim_clock` | Singleton simulated clock (`id` PK CHECK `id = 1`, `enabled`, `sim_time`, `updated_at`). |
+| `demand_requests` | NGO demand tags: `id` PK; `agency_id` FK → `users.id`; quantity/unit/diet/zone/`needed_by`/status. |
+
+Indexes: `idx_listings_status_deadline`, the partial `idx_one_active_claim`,
+`idx_demand_open`, and the hot-path indexes `idx_claims_agency_status`,
+`idx_events_listing`, and `idx_listings_canteen_status`.
+
+### Connection and transactions
+
+- `db.connect()` opens each connection with `row_factory = sqlite3.Row`,
+  `PRAGMA foreign_keys = ON` (foreign keys are per-connection in SQLite, so this
+  is set on every connection, including the short-lived ones the race simulator
+  opens), `PRAGMA busy_timeout = 10000` (wait for a competing writer instead of
+  failing immediately), and `PRAGMA synchronous = NORMAL` when the database is
+  in WAL mode.
+- The app keeps one connection per request in Flask's `g` and closes it in a
+  `teardown_appcontext` hook (`app.py`), so connections are not shared across
+  requests or threads.
+- Write paths use explicit transactions: they commit on success and roll back on
+  conflicts (for example, a claim that loses the atomic lock). `rules.expire_listings`
+  runs before API reads and commits only when it actually expired something, so a
+  healthy read path does not take a write lock.
+- SQLite has a single writer. WAL lets readers continue during a write; for the
+  single SQLite file, keep writer/worker count modest (one writer is the safe
+  default) and back up with the app stopped or via SQLite's backup API.
+
+### Initialization and migrations
+
+On startup, `create_app()` calls `db.init_db(path)`, which:
+
+1. enables WAL (persisted in the database file; falls back gracefully if the
+   filesystem does not support it);
+2. executes `schema.sql` with `IF NOT EXISTS`, creating missing tables, indexes
+   and the append-only triggers;
+3. additively adds columns that older databases lack (`ALTER TABLE ... ADD COLUMN`
+   for listings/events/claims/users), then backfills `pickup_start`,
+   `expires_at` and `zone`;
+4. ensures the `sim_clock` row exists.
+
+Migrations are additive and preserve existing rows: verified against a legacy
+database, the row counts for `users`, `listings`, `claims` and `events` are
+unchanged while the new columns/indexes appear and `PRAGMA integrity_check` and
+`PRAGMA foreign_key_check` stay clean. Fresh installs get the full schema plus
+demo users (and sample listings unless `PLATERELAY_SAMPLES=0`).
+
+Do **not** delete `platerelay.db` to "fix the schema" — start the app and it
+migrates in place. If you want a truly fresh start, move the old file aside as a
+backup first. The database file is gitignored (`*.db`); Render builds a fresh
+instance unless you attach a persistent disk.
+
+### PLATERELAY_DB
+
+- `PLATERELAY_DB` sets the SQLite file path; the default is `./platerelay.db`
+  (relative to the working directory). `create_app()` reads it when no explicit
+  path argument is passed.
+- Example with a Render persistent disk:
+  `PLATERELAY_DB=/data/platerelay.db gunicorn "app:create_app()"`
+- Keep the file on local disk. WAL creates `-wal`/`-shm` sidecar files and is
+  not supported on all network filesystems; if WAL cannot be enabled, the app
+  continues in the journal mode SQLite reports.
+- Back up before deploys (copy with the app stopped, or use the SQLite backup
+  API), and keep the `backup/` directory out of version control if it contains
+  database copies.
 
 ## Pickup windows and photos
 Listings have a `category` (`cooked` or `uncooked`), a pickup window

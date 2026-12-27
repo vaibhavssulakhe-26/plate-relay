@@ -125,3 +125,8 @@ CREATE TABLE IF NOT EXISTS demand_requests (
     closed_at  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_demand_open ON demand_requests(status, needed_by);
+-- Supporting indexes for the hot paths: agency claim lookups, audit queries
+-- by listing, and per-canteen listing lists.
+CREATE INDEX IF NOT EXISTS idx_claims_agency_status ON claims(agency_id, status);
+CREATE INDEX IF NOT EXISTS idx_events_listing ON events(listing_id, id);
+CREATE INDEX IF NOT EXISTS idx_listings_canteen_status ON listings(canteen_id, status);
