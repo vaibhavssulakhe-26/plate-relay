@@ -46,6 +46,7 @@
     demands: [],
     introTimer: null,
     introFlyTimer: null,
+    readyTimer: null,
     introFlyToken: 0,
     introStartedOnce: false,
     orbitRaf: null,
@@ -116,6 +117,14 @@
     if (stage) {
       stage.classList.toggle("is-intro", isIntro);
       stage.classList.toggle("is-settled", !isIntro);
+      clearTimeout(state.readyTimer);
+      if (isIntro) {
+        stage.classList.remove("is-ready");
+      } else {
+        state.readyTimer = window.setTimeout(() => {
+          if (!state.inIntro) document.getElementById("mapHubStage")?.classList.add("is-ready");
+        }, 820);
+      }
     }
     if (overlay) {
       overlay.classList.toggle("hidden-intro", !isIntro);
@@ -131,6 +140,7 @@
     }
     if (!isIntro) {
       syncMarkers({ animate: true });
+      syncAllNotchIndicators();
     }
   }
 
@@ -644,9 +654,62 @@
     }
   }
 
+  const notchTrackers = [];
+
+  function syncAllNotchIndicators() {
+    notchTrackers.forEach((fn) => fn(false));
+  }
+
+  function setupNotchDock(groupEl) {
+    const notch = groupEl?.querySelector(".notch-indicator");
+    if (!groupEl || !notch) return;
+    let hoveredBtn = null;
+
+    function positionTo(btn, instant = false) {
+      if (!btn) {
+        notch.style.opacity = "0";
+        return;
+      }
+      if (instant) groupEl.classList.add("no-notch-anim");
+      const centerX = btn.offsetLeft + btn.offsetWidth / 2;
+      const w = notch.offsetWidth || 44;
+      notch.style.transform = `translateX(${Math.round(centerX - w / 2)}px)`;
+      notch.style.opacity = "1";
+      if (instant) {
+        void notch.offsetWidth;
+        groupEl.classList.remove("no-notch-anim");
+      }
+    }
+
+    const sync = (instant = false) => {
+      const target = hoveredBtn || groupEl.querySelector(".seg-btn.active") || groupEl.querySelector(".seg-btn");
+      positionTo(target, instant);
+    };
+    notchTrackers.push(sync);
+
+    groupEl.querySelectorAll(".seg-btn").forEach((btn) => {
+      btn.addEventListener("mouseenter", () => { hoveredBtn = btn; positionTo(btn); });
+      btn.addEventListener("focus", () => { hoveredBtn = btn; positionTo(btn); });
+    });
+    groupEl.addEventListener("mouseleave", () => { hoveredBtn = null; sync(); });
+    groupEl.addEventListener("focusout", (e) => {
+      if (!groupEl.contains(e.relatedTarget)) { hoveredBtn = null; sync(); }
+    });
+
+    const mo = new MutationObserver(() => { if (!hoveredBtn) sync(); });
+    mo.observe(groupEl, { subtree: true, attributes: true, attributeFilter: ["class"] });
+    if (typeof window.ResizeObserver === "function") {
+      new window.ResizeObserver(() => sync(true)).observe(groupEl);
+    }
+    window.requestAnimationFrame(() => sync(true));
+  }
+
   function init(options = {}) {
     state.onSelectPin = options.onSelectPin || null;
     state.onNavigate = options.onNavigate || null;
+
+    setupNotchDock(document.getElementById("mapViewModeGroup"));
+    setupNotchDock(document.getElementById("mapFilterGroup"));
 
     document.getElementById("skipIntroBtn")?.addEventListener("click", skipIntro);
     document.getElementById("replayIntroBtn")?.addEventListener("click", () => startIntro(true));
@@ -688,10 +751,14 @@
 
   function ensureRunning() {
     if (state.map && !state.useFallbackCanvas) {
-      window.setTimeout(() => state.map && state.map.resize(), 40);
+      window.setTimeout(() => {
+        if (state.map) state.map.resize();
+        syncAllNotchIndicators();
+      }, 40);
       syncMarkers();
     } else if (state.useFallbackCanvas) {
       drawFallbackScene();
+      syncAllNotchIndicators();
     }
   }
 

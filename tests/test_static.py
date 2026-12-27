@@ -144,13 +144,19 @@ def test_static_assets_are_served(client):
     assert "body.map-route.map-intro-active .pr-header-wrap" in css
     assert "body.map-route.map-intro-active .sim-dock-wrap" in css
     assert "pinPopUp" in css
+    assert ".hud-card:hover" in css
+    assert "nav-pill-cover" in css
+    assert "notch-indicator" in css
     assert "0.3s" in css
     app_html = client.get("/app").get_data(as_text=True)
     assert 'class="map-hub-stage is-intro"' in app_html
     assert "map-intro-active" in app_html
+    assert 'id="navPillCover"' in app_html
+    assert "notch-wave" in app_html
     assert client.get("/static/favicon.svg").status_code == 200
 
     js = client.get("/static/app.js").get_data(as_text=True)
+    assert "initSlidingNavCover" in js
     assert "options.promptAuth" in js
     assert "/api/directory-counts" in js
     for token in (

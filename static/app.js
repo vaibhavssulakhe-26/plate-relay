@@ -395,6 +395,7 @@
     document.querySelectorAll("[data-nav]").forEach((link) => {
       link.classList.toggle("active", link.dataset.nav === activeNavKey);
     });
+    if (typeof window.syncNavPillCover === "function") window.syncNavPillCover();
 
     const titles = {
       home: "Map — Plate Relay",
@@ -843,6 +844,7 @@
     const openCount = hubBatches.filter((b) => b.status === "available" && !b.flagged_unsafe).length;
     const navCountEl = document.getElementById("navOpenCount");
     if (navCountEl) navCountEl.textContent = String(openCount);
+    if (typeof window.syncNavPillCover === "function") window.syncNavPillCover(true);
   }
 
   async function loadDemands() {
@@ -886,6 +888,7 @@
     if (authMode === "real" && !currentUser && latestStats?.listings) {
       const navCountEl = document.getElementById("navOpenCount");
       if (navCountEl) navCountEl.textContent = String(latestStats.listings.available || 0);
+      if (typeof window.syncNavPillCover === "function") window.syncNavPillCover(true);
     }
 
     const enfLine = document.getElementById("enforcementLine");
@@ -2909,9 +2912,56 @@
     window.addEventListener("resize", hideTip);
   }
 
+  // ---- Header Sliding Nav Cover (Follows Cursor Across Header Tabs) ----
+  function initSlidingNavCover() {
+    const nav = document.querySelector(".pr-nav-pills");
+    const cover = document.getElementById("navPillCover");
+    if (!nav || !cover) return;
+    let hoveredLink = null;
+
+    function placeCover(target, instant = false) {
+      if (!target) {
+        cover.style.opacity = "0";
+        return;
+      }
+      if (instant) nav.classList.add("no-cover-anim");
+      nav.classList.add("has-cover");
+      cover.style.width = `${Math.round(target.offsetWidth)}px`;
+      cover.style.transform = `translateX(${Math.round(target.offsetLeft)}px)`;
+      cover.style.opacity = "1";
+      if (instant) {
+        void cover.offsetWidth;
+        nav.classList.remove("no-cover-anim");
+      }
+    }
+
+    function syncActiveCover(instant = false) {
+      const target = hoveredLink || nav.querySelector(".nav-pill.active");
+      placeCover(target, instant);
+    }
+
+    window.syncNavPillCover = syncActiveCover;
+
+    nav.querySelectorAll(".nav-pill").forEach((pill) => {
+      pill.addEventListener("mouseenter", () => { hoveredLink = pill; placeCover(pill); });
+      pill.addEventListener("focus", () => { hoveredLink = pill; placeCover(pill); });
+      pill.addEventListener("click", () => { hoveredLink = pill; placeCover(pill); });
+    });
+    nav.addEventListener("mouseleave", () => { hoveredLink = null; syncActiveCover(); });
+    nav.addEventListener("focusout", (e) => {
+      if (!nav.contains(e.relatedTarget)) { hoveredLink = null; syncActiveCover(); }
+    });
+    window.addEventListener("resize", () => syncActiveCover(true));
+    if (typeof window.ResizeObserver === "function") {
+      new window.ResizeObserver(() => syncActiveCover(true)).observe(nav);
+    }
+    window.requestAnimationFrame(() => syncActiveCover(true));
+  }
+
   // ---- Boot Sequence ----------------------------------------------------
   (async function init() {
     initFloatingTooltips();
+    initSlidingNavCover();
     wireEvents();
     if (window.PlateRelayMap) {
       window.PlateRelayMap.init({
