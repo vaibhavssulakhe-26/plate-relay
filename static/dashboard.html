@@ -4,77 +4,94 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PlateRelay — Canteen Surplus Food Rescue</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <div class="safety-banner">
+  <div class="safety-banner" role="note">
     <strong>Food-Safety Notice:</strong> PlateRelay coordinates pickup windows and handovers only.
     It <strong>does not certify food safety</strong>. Always follow local food-safety guidelines and verify condition at pickup.
   </div>
 
   <header class="topbar">
-    <div class="brand">
-      <h1>PlateRelay</h1>
-      <span class="subtitle">Canteen Surplus Rescue</span>
-    </div>
+    <a class="brand" href="/" aria-label="PlateRelay home">
+      <span class="brand-mark" aria-hidden="true">P</span>
+      <span class="brand-text">
+        <span class="brand-name">PlateRelay</span>
+        <span class="subtitle">Canteen Surplus Rescue</span>
+      </span>
+    </a>
 
     <div class="role-switcher">
-      <label for="userSelect">Demo user:</label>
-      <select id="userSelect">
-        <option value="">Loading users...</option>
-      </select>
-      <span id="userBadge" class="badge"></span>
+      <label for="userSelect">Demo user</label>
+      <div class="role-switcher-row">
+        <select id="userSelect">
+          <option value="">Loading users...</option>
+        </select>
+        <span id="userBadge" class="badge"></span>
+      </div>
     </div>
   </header>
 
-  <section class="sim-bar" id="simBar" aria-label="Simulation Mode Clock and Demo Scenarios">
-    <div class="sim-status-group">
-      <span id="simModeBadge" class="badge sim-off">Simulation Mode: OFF (Live)</span>
-      <span id="simClockReadout" class="sim-clock-readout">--</span>
-      <span id="simOffsetReadout" class="muted sim-offset"></span>
-    </div>
-    <div class="sim-controls">
-      <div class="sim-clock-buttons">
-        <button type="button" id="simPlus15mBtn" class="btn secondary btn-sm">+15m</button>
-        <button type="button" id="simPlus1hBtn" class="btn secondary btn-sm">+1h</button>
-        <button type="button" id="simJumpExpiryBtn" class="btn secondary btn-sm">Jump to Expiry</button>
-        <button type="button" id="simResetClockBtn" class="btn secondary btn-sm" disabled>Reset Clock</button>
+  <details class="demo-panel" id="simBar" aria-label="Simulation Mode Clock and Demo Scenarios">
+    <summary class="demo-summary">
+      <span class="demo-summary-title">Demo controls</span>
+      <span class="sim-status-group">
+        <span id="simModeBadge" class="badge sim-off">Simulation Mode: OFF (Live)</span>
+        <span id="simClockReadout" class="sim-clock-readout">--</span>
+        <span id="simOffsetReadout" class="muted sim-offset"></span>
+      </span>
+      <span class="demo-chevron" aria-hidden="true"></span>
+    </summary>
+    <div class="demo-body">
+      <div class="demo-group">
+        <span class="demo-group-label">Demo clock</span>
+        <div class="sim-clock-buttons">
+          <button type="button" id="simPlus15mBtn" class="btn secondary btn-sm">+15m</button>
+          <button type="button" id="simPlus1hBtn" class="btn secondary btn-sm">+1h</button>
+          <button type="button" id="simJumpExpiryBtn" class="btn secondary btn-sm">Jump to Expiry</button>
+          <button type="button" id="simResetClockBtn" class="btn secondary btn-sm" disabled>Reset Clock</button>
+        </div>
       </div>
-      <div class="sim-demo-group">
-        <select id="demoPresetSelect" aria-label="Demo scenario preset">
-          <option value="all">All Demo Scenarios (Full Showcase)</option>
-          <option value="active_surplus">Active Canteen Surplus</option>
-          <option value="competing_claims">Competing Agencies Claim Race</option>
-          <option value="missed_pickup">Missed Pickup (Past Window)</option>
-          <option value="expired_batch">Expired Batch</option>
-        </select>
-        <button type="button" id="loadDemoScenariosBtn" class="btn primary btn-sm">Load Demo Scenarios</button>
-        <span class="badge sample-tag">Sample / Mock Data</span>
+      <div class="demo-group">
+        <span class="demo-group-label">Demo scenarios <span class="badge sample-tag">Sample / Mock Data</span></span>
+        <div class="sim-demo-group">
+          <select id="demoPresetSelect" aria-label="Demo scenario preset">
+            <option value="all">All Demo Scenarios (Full Showcase)</option>
+            <option value="active_surplus">Active Canteen Surplus</option>
+            <option value="competing_claims">Competing Agencies Claim Race</option>
+            <option value="missed_pickup">Missed Pickup (Past Window)</option>
+            <option value="expired_batch">Expired Batch</option>
+          </select>
+          <button type="button" id="loadDemoScenariosBtn" class="btn primary btn-sm">Load Demo Scenarios</button>
+        </div>
       </div>
     </div>
-  </section>
+  </details>
 
-  <nav class="tabs">
-    <button class="tab" data-tab="myListingsTab">My Listings</button>
-    <button class="tab active" data-tab="listingsTab">Live Listings</button>
-    <button class="tab" data-tab="postTab" id="postTabBtn">Post Surplus</button>
-    <button class="tab" data-tab="historyTab">History & Claims</button>
-    <button class="tab" data-tab="recoveryTab" id="recoveryTabBtn">No-Show Recovery</button>
-    <button class="tab" data-tab="auditTab" id="auditTabBtn">Audit Trail & Receipts</button>
-    <button class="tab" data-tab="profileTab" id="profileTabBtn">Profile</button>
-    <button class="tab" data-tab="adminTab" id="adminTabBtn">Admin Panel</button>
-    <button class="tab" data-tab="demandsTab" id="demandsTabBtn">Demands</button>
-</nav>
+  <nav class="tabs" aria-label="Dashboard sections">
+    <div class="tabs-scroll">
+      <button class="tab" data-tab="myListingsTab">My Listings</button>
+      <button class="tab active" data-tab="listingsTab">Live Listings</button>
+      <button class="tab" data-tab="postTab" id="postTabBtn">Post Surplus</button>
+      <button class="tab" data-tab="historyTab">History & Claims</button>
+      <button class="tab" data-tab="recoveryTab" id="recoveryTabBtn">No-Show Recovery</button>
+      <button class="tab" data-tab="auditTab" id="auditTabBtn">Audit Trail & Receipts</button>
+      <button class="tab" data-tab="profileTab" id="profileTabBtn">Profile</button>
+      <button class="tab" data-tab="adminTab" id="adminTabBtn">Admin Panel</button>
+      <button class="tab" data-tab="demandsTab" id="demandsTabBtn">Demands</button>
+    </div>
+  </nav>
 
   <main class="container">
-    <div id="toast" class="toast hidden"></div>
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
     <!-- MY LISTINGS -->
     <section id="myListingsTab" class="tab-panel">
       <div class="section-header">
         <div>
           <h2>My Listings</h2>
-          <p class="muted">Role-scoped: your listings, claims, and pickup codes.</p>
+          <p class="muted">Your listings, claims and pickup codes.</p>
         </div>
         <button id="refreshMyListingsBtn" class="btn secondary">Refresh</button>
       </div>
@@ -86,22 +103,22 @@
       <div class="section-header">
         <div>
           <h2>Available Surplus Food</h2>
-          <p class="muted">Sorted earliest pickup deadline first. Expired listings are automatically removed by the server.</p>
+          <p class="muted">Soonest pickup deadline first. Expired food is removed automatically.</p>
         </div>
         <button id="refreshBtn" class="btn secondary">Refresh</button>
       </div>
-      <div class="zone-filter-bar" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0;">
-        <label>
-          Locality <span class="muted">(mock data)</span>:
+      <div class="toolbar">
+        <label class="toolbar-field">
+          <span>Locality <span class="muted">(mock data)</span></span>
           <select id="zoneFilter">
             <option value="">All localities (mock)</option>
           </select>
         </label>
-        <label style="display:flex;gap:6px;align-items:center;">
+        <label class="toolbar-check">
           <input type="checkbox" id="widerRegionToggle" />
           Show wider region
         </label>
-        <span id="zoneMockNotice" class="muted" style="font-size:0.85em;"></span>
+        <span id="zoneMockNotice" class="muted toolbar-note"></span>
       </div>
       <div id="statsLine" class="stats-line"></div>
       <div id="enforcementLine" class="enforcement-line hidden"></div>
@@ -110,80 +127,91 @@
 
     <!-- POST SURPLUS (CANTEEN) -->
     <section id="postTab" class="tab-panel">
-      <div class="card form-card">
-        <h2>Post Surplus Food Listing</h2>
-        <p class="muted">Available to approved, unblocked canteens only.</p>
-        <form id="postForm">
-          <div class="form-row">
-            <label>Food name *
-              <input type="text" name="food_name" placeholder="e.g. Vegetable Biryani" required />
-            </label>
-            <label>Quantity *
-              <input type="text" name="quantity" placeholder="e.g. 20 plates" required />
-            </label>
-          </div>
+      <div class="section-header">
+        <div>
+          <h2>Post Surplus Food Listing</h2>
+          <p class="muted">For approved canteens. Fields marked * are required.</p>
+        </div>
+      </div>
+      <form id="postForm" class="post-form">
+        <div class="form-sections">
+          <fieldset class="form-section">
+            <legend>Food</legend>
+            <div class="form-grid">
+              <label class="span-2">Food name *
+                <input type="text" name="food_name" placeholder="e.g. Vegetable Biryani" required />
+              </label>
+              <label>Quantity *
+                <input type="text" name="quantity" placeholder="e.g. 20 plates" required />
+              </label>
+              <label>Diet *
+                <select name="diet" required>
+                  <option value="veg">Veg</option>
+                  <option value="non-veg">Non-Veg</option>
+                </select>
+              </label>
+              <label>Category
+                <select name="category">
+                  <option value="cooked">Cooked</option>
+                  <option value="uncooked">Uncooked</option>
+                </select>
+              </label>
+              <label>Allergens
+                <input type="text" name="allergens" placeholder="e.g. nuts, dairy (comma separated)" />
+              </label>
+            </div>
+          </fieldset>
 
-          <div class="form-row">
-            <label>Diet *
-              <select name="diet" required>
-                <option value="veg">Veg</option>
-                <option value="non-veg">Non-Veg</option>
-              </select>
-            </label>
-            <label>Allergens (comma separated)
-              <input type="text" name="allergens" placeholder="e.g. nuts, dairy" />
-            </label>
-          </div>
+          <fieldset class="form-section">
+            <legend>Timing</legend>
+            <div class="form-grid">
+              <label>Prepared at *
+                <input type="datetime-local" name="prepared_at" required />
+              </label>
+              <label>Pickup deadline *
+                <input type="datetime-local" name="pickup_deadline" required />
+              </label>
+              <label><span>Pickup start <span class="optional">optional</span></span>
+                <input type="datetime-local" name="pickup_start" />
+              </label>
+              <label><span>Hard expiry <span class="optional">optional</span></span>
+                <input type="datetime-local" name="expires_at" />
+              </label>
+            </div>
+            <p class="field-help">Leave pickup start empty to open pickup now. Leave hard expiry empty to use the deadline.</p>
+          </fieldset>
 
-          <div class="form-row">
-            <label>Prepared at *
-              <input type="datetime-local" name="prepared_at" required />
-            </label>
-            <label>Pickup deadline *
-              <input type="datetime-local" name="pickup_deadline" required />
-            </label>
-          </div>
+          <fieldset class="form-section">
+            <legend>Pickup place &amp; photo</legend>
+            <div class="form-grid">
+              <label class="span-2">Pickup location *
+                <input type="text" name="location" placeholder="e.g. Central Canteen, Gate 2" required />
+              </label>
+              <label class="span-2"><span>Photo <span class="optional">optional · JPEG/PNG, resized under 200 KB</span></span>
+                <input type="file" id="postPhotoInput" accept="image/jpeg,image/png" />
+              </label>
+            </div>
+            <div id="postPhotoPreview" class="muted photo-preview"></div>
+          </fieldset>
 
-          <label>Pickup location *
-            <input type="text" name="location" placeholder="e.g. Central Canteen, Gate 2" required />
-          </label>
-          <div class="form-row">
-            <label>Category
-              <select name="category">
-                <option value="cooked">Cooked</option>
-                <option value="uncooked">Uncooked</option>
-              </select>
-            </label>
-            <label>Optional photo (JPEG/PNG, auto-resized < 200 KB)
-              <input type="file" id="postPhotoInput" accept="image/jpeg,image/png" />
-            </label>
-          </div>
-
-          <div class="form-row">
-            <label>Pickup start (optional)
-              <input type="datetime-local" name="pickup_start" />
-            </label>
-            <label>Hard expiry (optional)
-              <input type="datetime-local" name="expires_at" />
-            </label>
-          </div>
-          <div id="postPhotoPreview" class="muted" style="font-size: 0.85rem; margin-bottom: 10px;"></div>
-          <fieldset class="checklist-fieldset">
+          <fieldset class="form-section checklist-fieldset">
             <legend>Safety checklist</legend>
             <p class="muted checklist-help">Tick every item. All are required before publishing.</p>
             <div class="checklist-list">
               <label class="checkbox-line"><input type="checkbox" name="safety_check" value="temperature" /> Safe storage temperature: at or below 4 °C, or at or above 63 °C while hot holding, until pickup.</label>
               <label class="checkbox-line"><input type="checkbox" name="safety_check" value="handling" /> Clean handling and packaging: clean, covered containers and no cross-contamination.</label>
               <label class="checkbox-line"><input type="checkbox" name="safety_check" value="allergens" /> Allergens listed: all allergens are listed or confirmed none, including cross-contact risks.</label>
-              <label class="checkbox-line"><input type="checkbox" name="safety_check" value="times" /> Accurate times: prepared_at and pickup_deadline reflect reality and leave transport time.</label>
+              <label class="checkbox-line"><input type="checkbox" name="safety_check" value="times" /> Accurate times: prepared and deadline times reflect reality and leave transport time.</label>
               <label class="checkbox-line"><input type="checkbox" name="safety_check" value="transport" /> Safe transport plan: a plan keeps the food at a safe temperature before the deadline.</label>
             </div>
           </fieldset>
+        </div>
 
-          <div id="postError" class="form-error hidden"></div>
-          <button type="submit" id="publishListingBtn" class="btn primary" disabled>Publish Listing</button>
-        </form>
-      </div>
+        <div class="form-footer">
+          <div id="postError" class="form-error hidden" role="alert"></div>
+          <button type="submit" id="publishListingBtn" class="btn primary btn-lg" disabled>Publish Listing</button>
+        </div>
+      </form>
     </section>
 
     <!-- HISTORY & CLAIMS -->
@@ -191,15 +219,15 @@
       <div class="section-header">
         <div>
           <h2>Activity History & Claims</h2>
-          <p class="muted">Scoped to your selected role. Claiming agencies see their 4-digit pickup codes here.</p>
+          <p class="muted">Your claims and recent activity. Agencies see their 4-digit pickup codes here.</p>
         </div>
-        <button id="refreshHistoryBtn" class="btn secondary">Refresh History</button>
+        <button id="refreshHistoryBtn" class="btn secondary">Refresh</button>
       </div>
 
-      <h3>Claims & Active Pickups</h3>
+      <h3 class="subhead">Claims &amp; active pickups</h3>
       <div id="claimsList" class="stack"></div>
 
-      <h3 style="margin-top: 24px;">Audit Event Log</h3>
+      <h3 class="subhead">Activity</h3>
       <div id="eventsList" class="stack"></div>
     </section>
 
@@ -207,8 +235,8 @@
     <section id="auditTab" class="tab-panel">
       <div class="section-header">
         <div>
-          <h2>Append-Only Audit Trail &amp; Handover Receipts</h2>
-          <p class="muted">Immutable state-transition log and printable/exportable handover receipts (not a food-safety certificate).</p>
+          <h2>Audit Trail &amp; Handover Receipts</h2>
+          <p class="muted">A permanent log of every status change, plus printable handover receipts (not a food-safety certificate).</p>
         </div>
         <div class="card-actions">
           <button type="button" id="exportEvidenceBtn" class="btn primary">Export Demo Evidence (JSON)</button>
@@ -217,7 +245,7 @@
       </div>
 
       <div id="auditIntegrityBanner" class="integrity-banner">
-        <span class="badge">Append-Only Log</span>
+        <span class="badge">Append-only log</span>
         <span id="auditIntegrityText" class="muted">Checking integrity...</span>
       </div>
 
@@ -227,23 +255,23 @@
             <option value="">All Batches</option>
           </select>
         </label>
-        <label class="filter-field">Event Type
+        <label class="filter-field">Event type
           <select id="auditTypeFilter">
             <option value="">All Event Types</option>
           </select>
         </label>
-        <label class="filter-field">New Status
+        <label class="filter-field">New status
           <select id="auditStatusFilter">
             <option value="">All Statuses</option>
           </select>
         </label>
-        <button type="button" id="clearAuditFiltersBtn" class="btn secondary btn-sm">Clear Filters</button>
+        <button type="button" id="clearAuditFiltersBtn" class="btn secondary btn-sm">Clear filters</button>
       </div>
 
-      <h3>Completed Handover Receipts</h3>
-      <div id="receiptsList" class="stack" style="margin-bottom: 24px;"></div>
+      <h3 class="subhead">Completed handover receipts</h3>
+      <div id="receiptsList" class="stack"></div>
 
-      <h3>Immutable State-Transition Audit Log</h3>
+      <h3 class="subhead">Status change log</h3>
       <div id="auditEventsList" class="stack"></div>
     </section>
 
@@ -252,74 +280,79 @@
       <div class="section-header">
         <div>
           <h2>Missed-Pickup &amp; No-Show Recovery</h2>
-          <p class="muted">Detects claims past pickup_window_end without pickup via the active clock. Relist as OPEN only if a window buffer (&ge; 15m before hard expiry) remains; otherwise mark EXPIRED. PlateRelay does not certify food safety.</p>
+          <p class="muted">Claims whose pickup window ended without a pickup. Relist only if at least 15 minutes remain before the hard expiry; otherwise mark the batch expired. PlateRelay does not certify food safety.</p>
         </div>
-        <button type="button" id="refreshRecoveryBtn" class="btn secondary">Detect &amp; Refresh</button>
+        <button type="button" id="refreshRecoveryBtn" class="btn secondary">Check again</button>
       </div>
 
-      <h3>Pending No-Show Cases</h3>
-      <div id="recoveryPendingList" class="stack" style="margin-bottom: 24px;"></div>
+      <h3 class="subhead">Waiting for a decision</h3>
+      <div id="recoveryPendingList" class="stack"></div>
 
-      <h3>Recovery History</h3>
+      <h3 class="subhead">Recovery history</h3>
       <div id="recoveryResolvedList" class="stack"></div>
     </section>
 
-     <!-- PROFILE (CANTEEN & AGENCY) -->
+    <!-- PROFILE (CANTEEN & AGENCY) -->
     <section id="profileTab" class="tab-panel">
       <div class="card form-card">
-        <div class="section-header" style="margin-bottom: 12px;">
+        <div class="section-header">
           <div>
             <h2>Verification Profile</h2>
-            <p class="muted">Manual admin review of typed details (not a government check).</p>
+            <p class="muted">An admin manually reviews these typed details. This is not a government check.</p>
           </div>
           <span id="profileStatusBadge" class="badge"></span>
         </div>
 
-        <div id="profileRejectionNote" class="form-error hidden" style="margin-bottom: 12px;"></div>
+        <div id="profileRejectionNote" class="form-error hidden"></div>
 
         <form id="profileForm">
-          <label>Organization name *
-            <input type="text" name="org_name" maxlength="200" placeholder="e.g. Central Canteen" required />
-          </label>
-          <label id="regNumLabel">Registration number *
-            <input type="text" name="registration_number" maxlength="200" placeholder="e.g. FSSAI-123" required />
-          </label>
-          <label>Contact person *
-            <input type="text" name="contact_person" maxlength="200" placeholder="e.g. A. Person" required />
-          </label>
-          <label>Address *
-            <input type="text" name="address" maxlength="200" placeholder="e.g. 12 Lane, Town" required />
-          </label>
-          <div id="profileError" class="form-error hidden"></div>
+          <div class="form-grid">
+            <label>Organization name *
+              <input type="text" name="org_name" maxlength="200" placeholder="e.g. Central Canteen" required />
+            </label>
+            <label id="regNumLabel">Registration number *
+              <input type="text" name="registration_number" maxlength="200" placeholder="e.g. FSSAI-123" required />
+            </label>
+            <label>Contact person *
+              <input type="text" name="contact_person" maxlength="200" placeholder="e.g. A. Person" required />
+            </label>
+            <label>Address *
+              <input type="text" name="address" maxlength="200" placeholder="e.g. 12 Lane, Town" required />
+            </label>
+          </div>
+          <div id="profileError" class="form-error hidden" role="alert"></div>
           <button type="submit" class="btn primary">Save Profile</button>
         </form>
       </div>
     </section>
+
     <!-- ADMIN PANEL -->
     <section id="adminTab" class="tab-panel">
       <div class="section-header">
         <div>
           <h2>User Approvals & Blocking</h2>
-          <p class="muted">Admin only. Blocked users receive 403 on all actions.</p>
+          <p class="muted">Admins only. Blocked users cannot post, claim or take any other action.</p>
         </div>
-        <button id="refreshAdminBtn" class="btn secondary">Refresh Users</button>
+        <button id="refreshAdminBtn" class="btn secondary">Refresh</button>
       </div>
       <div id="adminUsersList" class="stack"></div>
-      <div class="section-header" style="margin-top: 28px;">
+      <div class="section-header section-gap">
         <div>
           <h2>Verification Queue</h2>
-          <p class="muted">Review canteen and agency profiles. Pending appear first.</p>
+          <p class="muted">Review canteen and agency profiles. Pending ones come first.</p>
         </div>
-        <button id="refreshProfilesBtn" class="btn secondary">Refresh Queue</button>
+        <button id="refreshProfilesBtn" class="btn secondary">Refresh</button>
       </div>
       <div id="adminProfilesList" class="stack"></div>
     </section>
+
+    <!-- DEMANDS -->
     <section id="demandsTab" class="tab-panel">
       <div class="card" id="demandFormCard">
         <h2>Post a Demand Request</h2>
-        <p class="muted">Agencies post what they need. Localities are mock data for demonstration only; no auto-matching.</p>
+        <p class="muted">Tell canteens what your agency needs. Localities are mock data; there is no automatic matching.</p>
         <form id="demandForm" class="stack">
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
+          <div class="form-grid form-grid-5">
             <label>Quantity <input type="number" id="demandQty" min="1" step="1" required /></label>
             <label>Unit <input type="text" id="demandUnit" maxlength="40" placeholder="plates" required /></label>
             <label>Diet
@@ -334,25 +367,25 @@
             </label>
             <label>Needed by <input type="datetime-local" id="demandNeededBy" required /></label>
           </div>
-          <div>
+          <div class="form-inline-actions">
             <button type="submit" class="btn primary">Post Demand</button>
-            <span id="demandFormMsg" class="muted" style="margin-left:8px;"></span>
+            <span id="demandFormMsg" class="muted" role="status"></span>
           </div>
         </form>
       </div>
 
-      <div class="card" style="margin-top:16px;">
+      <div class="card section-gap-sm">
         <h2>Open Demand Requests</h2>
-        <p class="muted">Filtered by the Locality selector on Live Listings. Canteens read these and decide what to post.</p>
+        <p class="muted">Uses the Locality filter on Live Listings. Canteens read these and decide what to post.</p>
         <div id="demandList" class="stack"></div>
       </div>
     </section>
   </main>
 
   <!-- AGENCY ACCEPTANCE CHECKLIST MODAL -->
-  <div id="claimModal" class="modal hidden">
+  <div id="claimModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="claimModalHeading">
     <div class="modal-content">
-      <h3>Agency Acceptance Checklist</h3>
+      <h3 id="claimModalHeading">Agency Acceptance Checklist</h3>
       <p id="claimModalTitle" class="muted"></p>
       <label class="checkbox-line">
         <input type="checkbox" class="claim-check" /> We can collect before the pickup deadline.
@@ -371,14 +404,14 @@
   </div>
 
   <!-- CLAIM CONFLICT & ALTERNATIVE RESCUES MODAL -->
-  <div id="claimConflictModal" class="modal hidden">
+  <div id="claimConflictModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-content receipt-modal-content">
       <div class="card-top">
         <h3>Claim Conflict — Batch Locked</h3>
-        <span id="claimConflictReasonBadge" class="badge blocked">409 Conflict</span>
+        <span id="claimConflictReasonBadge" class="badge blocked">Already taken</span>
       </div>
       <div id="claimConflictSummary" class="conflict-summary-box"></div>
-      <h4>Available Alternative Surplus Batches</h4>
+      <h4>Other food you can claim</h4>
       <div id="claimConflictAlternatives" class="stack"></div>
       <div class="modal-actions">
         <button type="button" id="closeClaimConflictModal" class="btn secondary">Close</button>
@@ -387,10 +420,10 @@
   </div>
 
   <!-- RELEASE REASON MODAL -->
-  <div id="releaseModal" class="modal hidden">
+  <div id="releaseModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-content">
       <h3>Release Claim</h3>
-      <p class="muted">Releasing returns the listing to available (if before deadline) and does not bar your agency from reclaiming.</p>
+      <p class="muted">The listing reopens for others if the deadline has not passed. Your agency can still claim it again.</p>
       <label>Reason (required)
         <input type="text" id="releaseReasonInput" placeholder="e.g. Vehicle broke down" />
       </label>
@@ -402,7 +435,7 @@
   </div>
 
   <!-- FLAG UNSAFE / SPOILED MODAL -->
-  <div id="flagUnsafeModal" class="modal hidden">
+  <div id="flagUnsafeModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-content">
       <h3>Flag &amp; Remove Spoiled / Unsafe Batch</h3>
       <p id="flagUnsafeModalTitle" class="muted"></p>
@@ -422,7 +455,7 @@
   </div>
 
   <!-- HANDOVER RECEIPT MODAL -->
-  <div id="receiptModal" class="modal hidden">
+  <div id="receiptModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-content receipt-modal-content">
       <div class="card-top">
         <div>

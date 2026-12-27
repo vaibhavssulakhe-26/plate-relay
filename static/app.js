@@ -9,7 +9,74 @@ function fmtDate(value) {
   return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}, ${h % 12 || 12}:${mins} ${h < 12 ? "AM" : "PM"}`;
 }
 
+// ---- Friendly text helpers -------------------------------------------------
+const FIELD_LABELS = {
+  food_name: "Food name", quantity: "Quantity", diet: "Diet", allergens: "Allergens",
+  prepared_at: "Prepared at", pickup_deadline: "Pickup deadline", pickup_start: "Pickup start",
+  expires_at: "Hard expiry", location: "Pickup location", category: "Category", photo: "Photo",
+  checklist_accepted: "Safety checklist", zone: "Locality", org_name: "Organization name",
+  registration_number: "Registration number", contact_person: "Contact person", address: "Address",
+  reason: "Reason", code: "Pickup code", unit: "Unit", needed_by: "Needed by",
+  expected_version: "Listing", preset: "Scenario",
+};
+
+function humanize(value) {
+  const s = String(value ?? "").replace(/_/g, " ").trim();
+  return s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : "";
+}
+
+function friendlyFieldMessage(msg) {
+  return String(msg || "")
+    .replace(/ISO 8601 with a UTC offset/gi, "a valid date and time")
+    .replace(/\bprepared_at\b/g, "prepared time")
+    .replace(/\bpickup_deadline\b/g, "pickup deadline")
+    .replace(/\bpickup_start\b/g, "pickup start");
+}
+
+function friendlyError(err) {
+  if (!err) return "Something went wrong. Please try again.";
+  if (err.fields && Object.keys(err.fields).length) {
+    const parts = Object.entries(err.fields).map(
+      ([k, v]) => `${FIELD_LABELS[k] || humanize(k)}: ${friendlyFieldMessage(v)}`
+    );
+    return `Please check: ${parts.join("; ")}`;
+  }
+  const generic = !err.message || /^Request failed/.test(err.message);
+  switch (err.status) {
+    case 0: return "Can't reach PlateRelay right now. Check your connection and try again.";
+    case 401: return "Please choose a demo user first.";
+    case 403: return generic ? "You don't have permission to do that with this demo user." : err.message;
+    case 404: return generic ? "That item no longer exists. Refresh and try again." : `${err.message}. Refresh and try again.`;
+    case 413: return "That upload is too large. Try a smaller photo.";
+    default:
+      if (err.status >= 500) return "Something went wrong on our side. Please try again in a moment.";
+      return generic ? "Something went wrong. Please try again." : err.message;
+  }
+}
+
+function emptyState(title, hint = "") {
+  return `<div class="empty-state"><strong>${escapeHtml(title)}</strong>${hint ? `<p class="muted">${escapeHtml(hint)}</p>` : ""}</div>`;
+}
+
+function errorState(err, what) {
+  return `<div class="empty-state error-state"><strong>Couldn't load ${escapeHtml(what)}</strong><p class="muted">${escapeHtml(friendlyError(err))}</p></div>`;
+}
+
+function userName(id) {
+  const u = users.find((x) => x.id === id);
+  return u ? u.name : null;
+}
+
 let users = [];
+const listingNames = new Map(); // listing id -> food name, filled from any listing data we load
+
+function rememberListingNames(rows) {
+  (rows || []).forEach((r) => { if (r && r.id != null && r.food_name) listingNames.set(r.id, r.food_name); });
+}
+
+function listingLabel(id) {
+  return listingNames.get(id) || (id != null ? `Listing ${id}` : "General");
+}
 let currentUser = null;
 let listings = [];
 let pendingClaimListingId = null;
@@ -125,7 +192,14 @@ async function api(path, options = {}) {
   if (options.body && !headers["Content-Type"]) {
     headers["Content-Type"] = "application/json";
   }
-  const res = await fetch(path, { ...options, headers });
+  let res;
+  try {
+    res = await fetch(path, { ...options, headers });
+  } catch (_networkErr) {
+    const err = new Error("Network error");
+    err.status = 0;
+    throw err;
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data.error || `Request failed (${res.status})`);
@@ -151,7 +225,7 @@ function toIsoWithOffset(localValue) {
 
 function formatOffsetLabel(offsetSeconds) {
   if (!offsetSeconds) return "";
-  const sign = offsetSeconds >= 0 ? "+" : "-";
+  const ahead = offsetSeconds >= 0;
   const abs = Math.abs(offsetSeconds);
   const hrs = Math.floor(abs / 3600);
   const mins = Math.floor((abs % 3600) / 60);
@@ -160,7 +234,7 @@ function formatOffsetLabel(offsetSeconds) {
   if (hrs) parts.push(`${hrs}h`);
   if (mins) parts.push(`${mins}m`);
   if (!hrs && !mins) parts.push(`${secs}s`);
-  return `(${sign}${parts.join(" ")} vs real time)`;
+  return `${parts.join(" ")} ${ahead ? "ahead of" : "behind"} real time`;
 }
 
 function applyClockState(state) {
@@ -201,7 +275,7 @@ function renderSimClockBar() {
 
 function formatCountdown(deadlineIso) {
   const diff = new Date(deadlineIso).getTime() - getAppNowMs();
-  if (diff <= 0) return { text: "EXPIRED", urgent: true };
+  if (diff <= 0) return { text: "Pickup closed", urgent: true };
   const mins = Math.floor(diff / 60000);
   const secs = Math.floor((diff % 60000) / 1000);
   const hrs = Math.floor(mins / 60);
@@ -221,18 +295,18 @@ function escapeHtml(str) {
 function renderListingBadges(l) {
   const badges = [];
   if (l.is_sample) {
-    badges.push(`<span class="badge sample-tag">SAMPLE / MOCK DATA</span>`);
+    badges.push(`<span class="badge sample-tag">Sample / Mock Data</span>`);
   }
   if (l.flagged_unsafe) {
     badges.push(`<span class="badge unsafe-flagged" title="${escapeHtml(l.unsafe_reason || "")}">Removed: Unsafe / Spoiled</span>`);
   }
   if (l.relist_count > 0) {
-    badges.push(`<span class="badge" title="${escapeHtml(l.last_recovery_reason || "")}">Relisted (${l.relist_count}x)</span>`);
+    badges.push(`<span class="badge" title="${escapeHtml(l.last_recovery_reason || "")}">Relisted ${l.relist_count}×</span>`);
   }
   if (l.safety_badge === "not_verified") {
-    const detail = (l.safety_reasons || []).join(", ");
+    const detail = (l.safety_reasons || []).map(humanize).join(", ");
     badges.push(
-      `<span class="badge unapproved" title="${escapeHtml(detail)}">Safety not verified</span>`
+      `<span class="badge unapproved" title="${escapeHtml(detail)}">Safety not verified${detail ? `: ${escapeHtml(detail)}` : ""}</span>`
     );
   }
   return badges.join(" ");
@@ -253,15 +327,15 @@ function getWindowUrgencyInfo(l) {
   const remMins = Math.ceil(remWindowSec / 60);
 
   let level = "normal";
-  let badgeText = "Window Open";
+  let badgeText = "Pickup open";
   let badgeClass = "";
   if (l.flagged_unsafe) {
     level = "removed";
-    badgeText = "Flagged Unsafe / Removed";
+    badgeText = "Removed: flagged unsafe";
     badgeClass = "unsafe-flagged";
   } else if (expired) {
     level = "expired";
-    badgeText = "Expired — Claim Locked";
+    badgeText = "Expired";
     badgeClass = "blocked";
   } else if (upcoming) {
     const minsToOpen = Math.max(1, Math.ceil((startMs - nowMs) / 60000));
@@ -270,16 +344,14 @@ function getWindowUrgencyInfo(l) {
     badgeClass = "urgency-upcoming";
   } else if (remWindowSec <= 15 * 60) {
     level = "critical";
-    badgeText = `CRITICAL: ${remMins}m left`;
+    badgeText = "Closing very soon";
     badgeClass = "urgency-critical";
   } else if (remWindowSec <= 30 * 60) {
     level = "warning";
-    badgeText = `URGENT: ${remMins}m left`;
+    badgeText = "Closing soon";
     badgeClass = "urgency-warning";
   } else {
-    const hrs = Math.floor(remMins / 60);
-    const mins = remMins % 60;
-    badgeText = hrs > 0 ? `Window Open (${hrs}h ${mins}m left)` : `Window Open (${remMins}m left)`;
+    badgeText = "Pickup open";
   }
 
   return { level, badgeText, badgeClass, expired, upcoming, holdingMins };
@@ -302,8 +374,8 @@ function updateUserBadge() {
     userBadge.textContent = "";
     return;
   }
-  const status = currentUser.blocked ? "BLOCKED" : currentUser.approved ? "Approved" : "Pending approval";
-  userBadge.textContent = `${currentUser.role} · ${status}`;
+  const status = currentUser.blocked ? "Blocked" : currentUser.approved ? "Approved" : "Pending approval";
+  userBadge.textContent = `${humanize(currentUser.role)} · ${status}`;
   userBadge.className = `badge ${currentUser.blocked ? "blocked" : !currentUser.approved ? "unapproved" : ""}`;
 }
 
@@ -328,10 +400,10 @@ async function advanceClock(delta) {
     applyClockState(res);
     const label = delta.hours ? `+${delta.hours}h` : `+${delta.minutes}m`;
     const extra = res.expired_count ? ` (${res.expired_count} expired)` : "";
-    showToast(`Simulation clock ${label}${extra}`);
+    showToast(`Demo clock moved ${label}${extra}`);
     await refreshAllViews();
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 }
 
@@ -344,7 +416,7 @@ async function jumpToExpiry() {
     );
     await refreshAllViews();
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 }
 
@@ -352,10 +424,10 @@ async function resetClock() {
   try {
     const res = await api("/api/clock/reset", { method: "POST" });
     applyClockState(res);
-    showToast("Simulation clock reset to live time.");
+    showToast("Demo clock is back to live time.");
     await refreshAllViews();
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 }
 
@@ -368,17 +440,17 @@ async function loadDemoScenarios() {
     });
     if (res.clock) applyClockState(res.clock);
     const n = res.summary?.listings_created ?? res.created_listings?.length ?? 0;
-    showToast(`Loaded ${n} synthetic sample/mock scenario listing(s) (${preset}).`);
+    showToast(`Loaded ${n} sample listing${n === 1 ? "" : "s"} for the demo.`);
     await refreshAllViews();
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 }
 
 async function loadUsers() {
   users = await api("/api/users");
   userSelect.innerHTML = users
-    .map((u) => `<option value="${u.id}">#${u.id} ${escapeHtml(u.name)} (${u.role})</option>`)
+    .map((u) => `<option value="${u.id}">${escapeHtml(u.name)} — ${escapeHtml(humanize(u.role))}</option>`)
     .join("");
   if (users.length && !currentUser) {
     currentUser = users.find((u) => u.role === "agency" && u.approved) || users[0];
@@ -394,12 +466,16 @@ async function loadUsers() {
 async function loadListings() {
   const q = typeof getZoneQueryParams === "function" ? getZoneQueryParams() : "";
   listings = await api(`/api/listings${q}`);
+  rememberListingNames(listings);
   renderListings();
 }
 
 function renderListings() {
   if (!listings.length) {
-    listingsGrid.innerHTML = `<div class="card"><p class="muted">No available surplus listings right now. Switch to a canteen to post one or click Load Demo Scenarios.</p></div>`;
+    const hint = currentUser?.role === "canteen"
+      ? "Have food to share? Use Post Surplus to list it."
+      : "Check back soon, or open Demo controls and load a demo scenario.";
+    listingsGrid.innerHTML = emptyState("No surplus food available right now", hint);
     return;
   }
   listingsGrid.innerHTML = listings
@@ -416,46 +492,58 @@ function renderListings() {
       const heldText = heldHrs > 0 ? `${heldHrs}h ${heldRem}m` : `${uw.holdingMins}m`;
       const cardUrgencyClass = uw.level === "critical" ? "urgency-critical" : uw.level === "warning" ? "urgency-warning" : "";
       const claimLocked = Boolean(l.claiming_locked || uw.expired);
+      const showHardExpiry = l.expires_at && new Date(l.expires_at).getTime() !== new Date(l.pickup_deadline).getTime();
+      const canRace = !claimLocked && (simClock.simulationMode || currentUser?.role === "admin");
+
+      const primaryActions = [
+        isAgency ? `<button class="btn primary" data-claim-btn="${l.id}" ${claimLocked ? "disabled" : ""} onclick="openClaimModal(${l.id}, this.closest('.card').querySelector('.card-title').textContent, ${l.lock_version || 1})">${claimLocked ? "Pickup closed" : "Claim Food"}</button>` : "",
+        canFlag ? `<button class="btn danger-outline" onclick="openFlagUnsafeModal(${l.id}, this.closest('.card').querySelector('.card-title').textContent)">Flag Unsafe / Spoiled</button>` : "",
+      ].join("");
+      const secondaryActions = [
+        isOwner ? `<button class="btn secondary btn-sm" onclick="cancelListing(${l.id})">Cancel Listing</button>` : "",
+        canRace ? `<button class="btn secondary btn-sm" onclick="simulateCompetingRace(${l.id})">Simulate 2-Agency Race</button>` : "",
+      ].join("");
 
       return `
-        <article class="card ${cardUrgencyClass}">
+        <article class="card listing-card ${cardUrgencyClass}">
           <div class="card-top">
-            <div>
+            <div class="card-heading">
               <div class="card-title">${escapeHtml(l.food_name)}</div>
-              <div class="muted">${escapeHtml(l.canteen_name)}</div>
+              <div class="card-qty">${escapeHtml(l.quantity)}</div>
             </div>
-            <span class="badge ${l.diet === "veg" ? "veg" : "non-veg"}">${escapeHtml(l.diet)}</span>
+            <span class="badge ${l.diet === "veg" ? "veg" : "non-veg"}">${l.diet === "veg" ? "Veg" : "Non-veg"}</span>
           </div>
 
-          <div class="card-actions">
+          <div class="time-left">
+            <span class="countdown ${cd.urgent ? "urgent" : ""}" data-deadline="${escapeHtml(l.pickup_deadline)}">${cd.text}</span>
             <span class="badge ${uw.badgeClass}" data-urgency-listing="${l.id}">${escapeHtml(uw.badgeText)}</span>
-            ${extraBadges}
           </div>
 
+          ${extraBadges ? `<div class="badge-row">${extraBadges}</div>` : ""}
           ${l.window_caution ? `<div class="window-caution-box">${escapeHtml(l.window_caution)}</div>` : ""}
 
-          ${l.photo_url ? `<img src="${escapeHtml(l.photo_url)}" alt="${escapeHtml(l.food_name)}" style="width:100%;max-height:180px;object-fit:cover;border-radius:8px;margin:8px 0;" />` : ""}
+          <dl class="facts">
+            <div><dt>Location</dt><dd>${escapeHtml(l.location)}</dd></div>
+            <div><dt>Allergens</dt><dd>${allergens}</dd></div>
+          </dl>
 
-          <div class="meta">
-            <span><strong>Quantity:</strong> ${escapeHtml(l.quantity)}</span>
-            <span><strong>Category:</strong> ${escapeHtml(l.category || "cooked")} · <strong>Held since prep:</strong> ${heldText}</span>
-            <span><strong>Location:</strong> ${escapeHtml(l.location)}</span>
-            <span><strong>Allergens:</strong> ${allergens}</span>
-            ${l.pickup_start ? `<span><strong>Pickup starts:</strong> ${fmtDate(l.pickup_start)}</span>` : ""}
-            <span><strong>Deadline:</strong> ${fmtDate(l.pickup_deadline)}</span>
-            ${l.expires_at && new Date(l.expires_at).getTime() !== new Date(l.pickup_deadline).getTime() ? `<span><strong>Hard expiry:</strong> ${fmtDate(l.expires_at)}</span>` : ""}
-          </div>
+          ${primaryActions ? `<div class="card-actions">${primaryActions}</div>` : ""}
 
-          <div class="countdown ${cd.urgent ? "urgent" : ""}" data-deadline="${escapeHtml(l.pickup_deadline)}">
-            ${cd.text}
-          </div>
-
-          <div class="card-actions">
-            ${isAgency ? `<button class="btn primary" data-claim-btn="${l.id}" ${claimLocked ? "disabled" : ""} onclick="openClaimModal(${l.id}, this.closest('.card').querySelector('.card-title').textContent, ${l.lock_version || 1})">${claimLocked ? "Claim Locked (Expired)" : "Claim Food"}</button>` : ""}
-            ${(!claimLocked && (simClock.simulationMode || currentUser?.role === "admin")) ? `<button class="btn secondary btn-sm" onclick="simulateCompetingRace(${l.id})">Simulate 2-Agency Race</button>` : ""}
-            ${isOwner ? `<button class="btn secondary" onclick="cancelListing(${l.id})">Cancel Listing</button>` : ""}
-            ${canFlag ? `<button class="btn danger" onclick="openFlagUnsafeModal(${l.id}, this.closest('.card').querySelector('.card-title').textContent)">Flag Unsafe / Spoiled</button>` : ""}
-          </div>
+          <details class="card-details">
+            <summary>Details</summary>
+            <div class="card-details-body">
+              ${l.photo_url ? `<img class="listing-photo" src="${escapeHtml(l.photo_url)}" alt="${escapeHtml(l.food_name)}" loading="lazy" />` : ""}
+              <dl class="facts facts-compact">
+                <div><dt>Canteen</dt><dd>${escapeHtml(l.canteen_name)}</dd></div>
+                <div><dt>Category</dt><dd>${escapeHtml(humanize(l.category || "cooked"))}</dd></div>
+                <div><dt>Held since prep</dt><dd>${heldText}</dd></div>
+                ${l.pickup_start ? `<div><dt>Pickup starts</dt><dd>${fmtDate(l.pickup_start)}</dd></div>` : ""}
+                <div><dt>Deadline</dt><dd>${fmtDate(l.pickup_deadline)}</dd></div>
+                ${showHardExpiry ? `<div><dt>Hard expiry</dt><dd>${fmtDate(l.expires_at)}</dd></div>` : ""}
+              </dl>
+              ${secondaryActions ? `<div class="card-actions">${secondaryActions}</div>` : ""}
+            </div>
+          </details>
         </article>
       `;
     })
@@ -481,7 +569,7 @@ function startCountdownTick() {
       const btnEl = document.querySelector(`[data-claim-btn="${l.id}"]`);
       if (btnEl && uw.expired) {
         btnEl.disabled = true;
-        btnEl.textContent = "Claim Locked (Expired)";
+        btnEl.textContent = "Pickup closed";
       }
     });
   }, 1000);
@@ -496,18 +584,15 @@ function showClaimConflictModal(message, conflict, alternatives) {
   if (!modal || !summaryEl || !altsEl) return;
 
   if (badgeEl) {
-    badgeEl.textContent = conflict?.reason ? conflict.reason.replace(/_/g, " ") : "409 Conflict";
+    badgeEl.textContent = conflict?.reason ? humanize(conflict.reason) : "Already taken";
   }
   const claimedByText = conflict?.claimed_by_agency
-    ? ` · Active holder: <strong>${escapeHtml(conflict.claimed_by_agency)}</strong>`
-    : "";
-  const versionText = conflict?.lock_version != null
-    ? ` · Lock version: v${escapeHtml(conflict.lock_version)}`
+    ? ` · Claimed by <strong>${escapeHtml(conflict.claimed_by_agency)}</strong>`
     : "";
   summaryEl.innerHTML = `
     <div><strong>${escapeHtml(message)}</strong></div>
     <div class="muted" style="margin-top:4px;color:#7f1d1d;">
-      Batch #${escapeHtml(conflict?.listing_id ?? "")} · Current status: ${escapeHtml(conflict?.audit_status || conflict?.current_status || "unknown")}${versionText}${claimedByText}
+      ${conflict?.food_name ? `${escapeHtml(conflict.food_name)} · ` : ""}Status: ${escapeHtml(humanize(conflict?.current_status || conflict?.audit_status || "unknown"))}${claimedByText}
     </div>
   `;
 
@@ -518,9 +603,9 @@ function showClaimConflictModal(message, conflict, alternatives) {
         .map((alt) => `
           <div class="alternative-card">
             <div>
-              <strong>#${alt.id} ${escapeHtml(alt.food_name)}</strong>
-              ${alt.same_zone ? `<span class="badge">Same Zone</span>` : alt.same_region ? `<span class="badge">Same Region</span>` : ""}
-              <div class="muted">${escapeHtml(alt.canteen_name)} · ${escapeHtml(alt.quantity)} · ${escapeHtml(alt.location)} · deadline ${fmtDate(alt.pickup_deadline)}</div>
+              <strong>${escapeHtml(alt.food_name)}</strong>
+              ${alt.same_zone ? `<span class="badge">Same locality</span>` : alt.same_region ? `<span class="badge">Nearby</span>` : ""}
+              <div class="muted">${escapeHtml(alt.canteen_name)} · ${escapeHtml(alt.quantity)} · ${escapeHtml(alt.location)} · until ${fmtDate(alt.pickup_deadline)}</div>
             </div>
             <div class="card-actions">
               ${isAgency ? `<button type="button" class="btn primary btn-sm" onclick="claimAlternativeFromConflict(${alt.id}, this.closest('.alternative-card').querySelector('strong').textContent, ${alt.lock_version || 1})">Claim Alternative</button>` : ""}
@@ -528,7 +613,7 @@ function showClaimConflictModal(message, conflict, alternatives) {
           </div>
         `)
         .join("")
-    : `<p class="muted">No alternative surplus batches are currently available.</p>`;
+    : emptyState("No other food is available right now", "Check Live Listings again in a little while.");
 
   modal.classList.remove("hidden");
 }
@@ -549,17 +634,15 @@ window.claimAlternativeFromConflict = (id, label, lockVersion) => {
 window.simulateCompetingRace = async (listingId) => {
   try {
     const res = await api(`/api/listings/${listingId}/simulate-race`, { method: "POST" });
-    showToast(
-      `Atomic Race: ${res.winner.agency_name} WON (v${res.winner.lock_version}); ${res.loser.agency_name} blocked (409).`
-    );
+    showToast(`Race result: ${res.winner.agency_name} claimed it first; ${res.loser.agency_name} was blocked.`);
     showClaimConflictModal(
-      `${res.loser.agency_name} lost concurrent race to ${res.winner.agency_name}: ${res.loser.error}`,
+      `${res.loser.agency_name} tried at the same moment, but ${res.winner.agency_name} claimed it first.`,
       res.loser.conflict,
       res.loser.alternatives
     );
     await refreshAllViews();
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 };
 
@@ -602,7 +685,7 @@ document.getElementById("confirmClaimBtn").onclick = async () => {
       showClaimConflictModal(err.message, err.data.conflict, err.data.alternatives);
       await refreshAllViews();
     } else {
-      showToast(err.message, true);
+      showToast(friendlyError(err), true);
     }
   }
 };
@@ -613,7 +696,7 @@ window.cancelListing = async (id) => {
     showToast("Listing cancelled.");
     await refreshAllViews();
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 };
 
@@ -676,7 +759,7 @@ if (postPhotoInput) {
       selectedPhotoDataUrl = dataUrl;
       postPhotoPreview.textContent = `Ready to upload: ${Math.round(approxBytes / 1024)} KB (JPEG)`;
     } catch (err) {
-      showToast(err.message, true);
+      showToast(friendlyError(err), true);
       e.target.value = "";
     }
   });
@@ -745,10 +828,7 @@ document.getElementById("postForm").addEventListener("submit", async (e) => {
     await refreshAllViews();
     document.querySelector('[data-tab="listingsTab"]').click();
   } catch (err) {
-    const fieldMsg = err.fields
-      ? " " + Object.entries(err.fields).map(([k, v]) => `${k}: ${v}`).join("; ")
-      : "";
-    errBox.textContent = err.message + fieldMsg;
+    errBox.textContent = friendlyError(err);
     errBox.classList.remove("hidden");
   }
 });
@@ -769,24 +849,24 @@ async function loadHistory() {
             return `
               <div class="row-card">
                 <div>
-                  <strong>Claim #${c.id} · Listing #${c.listing_id}</strong>
-                  <div class="muted">Status: <strong>${escapeHtml(c.status)}</strong> · Agency #${c.agency_id}${c.reason ? ` · Reason: ${escapeHtml(c.reason)}` : ""}</div>
+                  <strong>${escapeHtml(listingLabel(c.listing_id))}</strong>
+                  <div class="muted">Claim: <strong>${escapeHtml(humanize(c.status))}</strong> · ${escapeHtml(userName(c.agency_id) || "Agency")}${c.reason ? ` · Reason: ${escapeHtml(c.reason)}` : ""}</div>
                 </div>
                 <div class="card-actions">
-                  ${c.pickup_code ? `<span class="pickup-code" title="4-digit pickup code">${escapeHtml(c.pickup_code)}</span>` : ""}
+                  ${c.pickup_code ? `<span class="pickup-code" title="Show this 4-digit code at pickup">${escapeHtml(c.pickup_code)}</span>` : ""}
                   ${c.status === "collected" ? `<button class="btn secondary btn-sm" onclick="openReceiptModal(${c.listing_id})">View Receipt</button>` : ""}
                   ${c.status === "active" && isAgency ? `<button class="btn secondary" onclick="openReleaseModal(${c.listing_id})">Release</button>` : ""}
                   ${c.status === "active" && isCanteen ? `
                     <button class="btn primary" onclick="confirmPickup(${c.listing_id})">Confirm Pickup</button>
                     <button class="btn danger" onclick="markMissed(${c.listing_id})">Mark Missed</button>
-                    <button class="btn danger" onclick="openFlagUnsafeModal(${c.listing_id}, 'Listing #' + ${c.listing_id})">Flag Unsafe</button>
+                    <button class="btn danger-outline" onclick="openFlagUnsafeModal(${c.listing_id}, this.closest('.row-card').querySelector('strong').textContent)">Flag Unsafe</button>
                   ` : ""}
                 </div>
               </div>
             `;
           })
           .join("")
-      : `<p class="muted">No claims found for this role.</p>`;
+      : emptyState("No claims yet", currentUser.role === "agency" ? "Claim food from Live Listings and it will show up here with your pickup code." : "Claims on your food will show up here.");
 
     eventsList.innerHTML = events.length
       ? events
@@ -794,17 +874,17 @@ async function loadHistory() {
             (ev) => `
           <div class="row-card">
             <div>
-              <span class="badge">${escapeHtml(ev.type)}</span>
-              <strong>Listing #${ev.listing_id ?? "—"}</strong>
+              <span class="badge">${escapeHtml(humanize(ev.type))}</span>
+              <strong>${escapeHtml(listingLabel(ev.listing_id))}</strong>
               ${ev.detail ? `<span class="muted">· ${escapeHtml(ev.detail)}</span>` : ""}
             </div>
-            <div class="muted">Actor #${ev.actor_id ?? "system"} · ${fmtDate(ev.created_at)}</div>
+            <div class="muted">${escapeHtml((ev.actor_id != null && userName(ev.actor_id)) || "System")} · ${fmtDate(ev.created_at)}</div>
           </div>`
           )
           .join("")
-      : `<p class="muted">No events recorded yet.</p>`;
+      : emptyState("No activity yet", "Posts, claims and pickups will appear here.");
   } catch (err) {
-    claimsList.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+    claimsList.innerHTML = errorState(err, "your history");
     eventsList.innerHTML = "";
   }
 }
@@ -820,7 +900,7 @@ window.confirmPickup = async (listingId) => {
     showToast("Pickup confirmed!");
     await refreshAllViews();
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 };
 
@@ -828,10 +908,10 @@ window.markMissed = async (listingId) => {
   if (!confirm("Mark this pickup as missed? The listing will reopen (or expire if past deadline) and this agency cannot reclaim it.")) return;
   try {
     const res = await api(`/api/listings/${listingId}/missed`, { method: "POST" });
-    showToast(`Marked missed. Listing is now: ${res.status}`);
+    showToast(`Marked as missed. The listing is now ${humanize(res.status).toLowerCase()}.`);
     await refreshAllViews();
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 };
 
@@ -852,10 +932,10 @@ document.getElementById("confirmReleaseBtn").onclick = async () => {
       body: JSON.stringify({ reason }),
     });
     document.getElementById("releaseModal").classList.add("hidden");
-    showToast(`Claim released. Listing is now: ${res.status}`);
+    showToast(`Claim released. The listing is now ${humanize(res.status).toLowerCase()}.`);
     await refreshAllViews();
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 };
 
@@ -866,10 +946,10 @@ function renderAdminUsers() {
       (u) => `
       <div class="row-card">
         <div>
-          <strong>#${u.id} ${escapeHtml(u.name)}</strong>
-          <span class="badge">${escapeHtml(u.role)}</span>
-          ${u.approved ? `<span class="badge">approved</span>` : `<span class="badge unapproved">pending</span>`}
-          ${u.blocked ? `<span class="badge blocked">blocked</span>` : ""}
+          <strong>${escapeHtml(u.name)}</strong>
+          <span class="badge">${escapeHtml(humanize(u.role))}</span>
+          ${u.approved ? `<span class="badge">Approved</span>` : `<span class="badge unapproved">Pending</span>`}
+          ${u.blocked ? `<span class="badge blocked">Blocked</span>` : ""}
         </div>
         <div class="card-actions">
           ${!u.approved ? `<button class="btn primary" onclick="approveUser(${u.id})">Approve</button>` : ""}
@@ -883,32 +963,32 @@ function renderAdminUsers() {
 window.approveUser = async (id) => {
   try {
     await api(`/api/users/${id}/approve`, { method: "POST" });
-    showToast(`User #${id} approved.`);
+    showToast(`${userName(id) || "User"} approved.`);
     await loadUsers();
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 };
 
 window.blockUser = async (id) => {
   try {
     await api(`/api/users/${id}/block`, { method: "POST" });
-    showToast(`User #${id} blocked.`);
+    showToast(`${userName(id) || "User"} blocked.`);
     await loadUsers();
     await loadListings();
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 };
 
 window.unblockUser = async (id) => {
   try {
     await api(`/api/users/${id}/unblock`, { method: "POST" });
-    showToast(`User #${id} unblocked.`);
+    showToast(`${userName(id) || "User"} unblocked.`);
     await loadUsers();
     await loadListings();
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 };
 
@@ -927,7 +1007,7 @@ async function loadEnforcementSummary() {
   try {
     const data = await api("/api/enforcement");
     const counts = data.counts || {};
-    enforcementLine.textContent = `Window Enforcement (${data.simulation_mode ? "Simulated Clock" : "Live Clock"}): ${counts.urgent || 0} closing within ${data.thresholds?.closing_soon_minutes || 30}m · ${counts.upcoming || 0} upcoming · ${counts.flagged_unsafe || 0} flagged unsafe/removed · ${counts.expired || 0} expired`;
+    enforcementLine.textContent = `${data.simulation_mode ? "Demo clock" : "Live"}: ${counts.urgent || 0} closing within ${data.thresholds?.closing_soon_minutes || 30}m · ${counts.upcoming || 0} opening later · ${counts.flagged_unsafe || 0} removed as unsafe · ${counts.expired || 0} expired`;
     enforcementLine.classList.remove("hidden");
   } catch (_err) {
     enforcementLine.classList.add("hidden");
@@ -969,17 +1049,22 @@ if (confirmFlagUnsafeBtn) {
         body: JSON.stringify({ reason }),
       });
       document.getElementById("flagUnsafeModal").classList.add("hidden");
-      showToast(`Batch #${pendingFlagUnsafeListingId} flagged unsafe and removed.`);
+      showToast(`${listingLabel(pendingFlagUnsafeListingId)} was flagged unsafe and removed.`);
       await refreshAllViews();
     } catch (err) {
-      showToast(err.message, true);
+      showToast(friendlyError(err), true);
     }
   };
 }
 
 function renderMyListings(rows) {
   if (!rows.length) {
-    myListingsList.innerHTML = `<div class="card"><p class="muted">Nothing here yet.</p></div>`;
+    const role = currentUser?.role;
+    myListingsList.innerHTML = role === "agency"
+      ? emptyState("You haven't claimed anything yet", "Claimed food and pickup codes will appear here.")
+      : role === "canteen"
+        ? emptyState("You haven't posted any food yet", "Use Post Surplus to share food before closing.")
+        : emptyState("Nothing here yet", "Listings will appear here once canteens post food.");
     return;
   }
   const agency = currentUser && currentUser.role === "agency";
@@ -988,8 +1073,8 @@ function renderMyListings(rows) {
     if (agency) {
       return `<div class="row-card">
         <div>
-          <strong>Claim #${row.claim_id} · ${escapeHtml(row.food_name)}</strong>
-          <div class="muted">${escapeHtml(row.canteen_name)} · listing ${escapeHtml(row.status)} · claim ${escapeHtml(row.claim_status)}</div>
+          <strong>${escapeHtml(row.food_name)}</strong>
+          <div class="muted">${escapeHtml(row.canteen_name)} · ${escapeHtml(row.quantity)} · Claim: ${escapeHtml(humanize(row.claim_status))} · Listing: ${escapeHtml(humanize(row.status))}</div>
         </div>
         <div class="card-actions">
           ${extraBadges}
@@ -1002,16 +1087,16 @@ function renderMyListings(rows) {
     return `<div class="row-card">
       <div>
         <strong>${escapeHtml(row.food_name)}</strong>
-        <div class="muted">${escapeHtml(row.canteen_name)} · ${escapeHtml(row.quantity)} · ${escapeHtml(row.diet)} · allergens: ${allergens}</div>
-        <div class="muted">${escapeHtml(row.location)} · deadline ${fmtDate(row.pickup_deadline)}</div>
+        <div class="muted">${escapeHtml(row.canteen_name)} · ${escapeHtml(row.quantity)} · ${row.diet === "veg" ? "Veg" : "Non-veg"} · Allergens: ${allergens}</div>
+        <div class="muted">${escapeHtml(row.location)} · until ${fmtDate(row.pickup_deadline)}</div>
       </div>
       <div class="card-actions">
         ${extraBadges}
-        <span class="badge">${escapeHtml(row.status)}</span>
+        <span class="badge">${escapeHtml(humanize(row.status))}</span>
         ${row.checklist_accepted ? `<span class="badge">Safety checklist accepted</span>` : `<span class="badge unapproved">Safety checklist not accepted</span>`}
         ${renderSafetyBadge(row)}
         ${row.claimed_by_name ? `<span class="badge">Claimed by ${escapeHtml(row.claimed_by_name)}</span>` : ""}
-        ${row.unsafe_reason ? `<span class="muted">Flagged reason: ${escapeHtml(row.unsafe_reason)}</span>` : ""}
+        ${row.unsafe_reason ? `<span class="muted">Flagged: ${escapeHtml(row.unsafe_reason)}</span>` : ""}
         ${(currentUser && (currentUser.role === "admin" || currentUser.id === row.canteen_id) && ["available", "claimed"].includes(row.status) && !row.flagged_unsafe) ? `<button type="button" class="btn danger btn-sm" onclick="openFlagUnsafeModal(${row.id}, this.closest('.row-card').querySelector('strong').textContent)">Flag Unsafe</button>` : ""}
         ${row.status === "collected" ? `<button class="btn secondary btn-sm" onclick="openReceiptModal(${row.id})">View Receipt</button>` : ""}
       </div>
@@ -1022,9 +1107,10 @@ function renderMyListings(rows) {
 async function loadMyListings() {
   try {
     const rows = await api("/api/my/listings");
+    rememberListingNames(rows);
     renderMyListings(rows);
   } catch (err) {
-    myListingsList.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+    myListingsList.innerHTML = errorState(err, "your listings");
   }
 }
 
@@ -1055,7 +1141,7 @@ async function loadProfile() {
     profileForm.elements.registration_number.value = p.registration_number || "";
     profileForm.elements.contact_person.value = p.contact_person || "";
     profileForm.elements.address.value = p.address || "";
-    profileStatusBadge.textContent = p.status;
+    profileStatusBadge.textContent = humanize(p.status);
     profileStatusBadge.className = `badge ${p.status === "verified" ? "" : p.status === "rejected" ? "blocked" : "unapproved"}`;
     if (p.status === "rejected" && p.rejection_reason) {
       profileRejectionNote.textContent = `Rejected: ${p.rejection_reason}`;
@@ -1067,7 +1153,7 @@ async function loadProfile() {
       profileStatusBadge.textContent = "Not submitted";
       profileStatusBadge.className = "badge unapproved";
     } else {
-      profileError.textContent = err.message;
+      profileError.textContent = friendlyError(err);
       profileError.classList.remove("hidden");
     }
   }
@@ -1093,10 +1179,7 @@ if (profileForm) {
       await loadProfile();
       await loadListings();
     } catch (err) {
-      const fieldMsg = err.fields
-        ? " " + Object.entries(err.fields).map(([k, v]) => `${k}: ${v}`).join("; ")
-        : "";
-      profileError.textContent = err.message + fieldMsg;
+      profileError.textContent = friendlyError(err);
       profileError.classList.remove("hidden");
     }
   });
@@ -1106,13 +1189,13 @@ if (profileForm) {
 async function loadAdminProfiles() {
   if (!adminProfilesList) return;
   if (!currentUser || currentUser.role !== "admin") {
-    adminProfilesList.innerHTML = `<p class="muted">Switch to Admin to view the verification queue.</p>`;
+    adminProfilesList.innerHTML = emptyState("Admins only", "Choose the Admin demo user to review profiles.");
     return;
   }
   try {
     const profiles = await api("/api/admin/profiles");
     if (!profiles.length) {
-      adminProfilesList.innerHTML = `<p class="muted">No profiles submitted yet.</p>`;
+      adminProfilesList.innerHTML = emptyState("No profiles to review", "New canteen and agency profiles will appear here.");
       return;
     }
     adminProfilesList.innerHTML = profiles
@@ -1121,8 +1204,8 @@ async function loadAdminProfiles() {
         <div class="row-card">
           <div>
             <strong>${escapeHtml(p.org_name)}</strong>
-            <span class="badge">${escapeHtml(p.role)}</span>
-            <span class="badge ${p.status === "verified" ? "" : p.status === "rejected" ? "blocked" : "unapproved"}">${escapeHtml(p.status)}</span>
+            <span class="badge">${escapeHtml(humanize(p.role))}</span>
+            <span class="badge ${p.status === "verified" ? "" : p.status === "rejected" ? "blocked" : "unapproved"}">${escapeHtml(humanize(p.status))}</span>
             <div class="muted">${escapeHtml(p.registration_type)}: ${escapeHtml(p.registration_number)} · Contact: ${escapeHtml(p.contact_person)}</div>
             <div class="muted">${escapeHtml(p.address)}${p.rejection_reason ? ` · Rejected: ${escapeHtml(p.rejection_reason)}` : ""}</div>
           </div>
@@ -1134,19 +1217,19 @@ async function loadAdminProfiles() {
       )
       .join("");
   } catch (err) {
-    adminProfilesList.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+    adminProfilesList.innerHTML = errorState(err, "the verification queue");
   }
 }
 
 window.verifyProfile = async (userId) => {
   try {
     await api(`/api/admin/profiles/${userId}/verify`, { method: "POST" });
-    showToast(`Profile for user #${userId} verified.`);
+    showToast(`${userName(userId) || "Profile"} verified.`);
     await loadUsers();
     await loadAdminProfiles();
     await loadListings();
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 };
 
@@ -1158,12 +1241,12 @@ window.rejectProfile = async (userId) => {
       method: "POST",
       body: JSON.stringify({ reason: reason.trim() }),
     });
-    showToast(`Profile for user #${userId} rejected.`);
+    showToast(`${userName(userId) || "Profile"} rejected.`);
     await loadUsers();
     await loadAdminProfiles();
     await loadListings();
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 };
 
@@ -1195,10 +1278,11 @@ function renderAuditIntegrity(integrity) {
   if (!auditIntegrityBanner || !auditIntegrityText || !integrity) return;
   const ok = Boolean(integrity.integrity_ok);
   auditIntegrityBanner.classList.toggle("warn", !ok);
-  const hashSummary = `${integrity.hashed_events || 0}/${integrity.total_events || 0} hash-chained`;
+  const total = integrity.total_events || 0;
+  const hashed = integrity.hashed_events || 0;
   auditIntegrityText.textContent = ok
-    ? `Integrity Verified (${hashSummary}, monotonic sequence, chain breaks: 0). Entries cannot be edited or deleted.`
-    : `Integrity Warning (chain breaks: ${integrity.chain_breaks || 0}, tampered: ${(integrity.tampered_event_ids || []).length}).`;
+    ? `Log intact: ${hashed} of ${total} entries are tamper-sealed and in order. Entries cannot be edited or deleted.`
+    : `Integrity warning: ${integrity.chain_breaks || 0} break(s) and ${(integrity.tampered_event_ids || []).length} changed entr${(integrity.tampered_event_ids || []).length === 1 ? "y" : "ies"} found in the log.`;
 }
 
 async function loadAuditTrail() {
@@ -1216,7 +1300,7 @@ async function loadAuditTrail() {
       if (ev.listing_id != null && !batchesMap.has(ev.listing_id)) {
         batchesMap.set(ev.listing_id, {
           value: ev.listing_id,
-          label: ev.food_name ? `#${ev.listing_id} ${ev.food_name}` : `Batch #${ev.listing_id}`,
+          label: ev.food_name || `Listing ${ev.listing_id}`,
         });
       }
     });
@@ -1226,8 +1310,8 @@ async function loadAuditTrail() {
       Array.from(batchesMap.values()).sort((a, b) => b.value - a.value),
       (x) => x.label
     );
-    populateSelectOptions(auditTypeFilter, "All Event Types", metaSource.available_types || []);
-    populateSelectOptions(auditStatusFilter, "All Statuses", metaSource.available_statuses || []);
+    populateSelectOptions(auditTypeFilter, "All Event Types", metaSource.available_types || [], humanize);
+    populateSelectOptions(auditStatusFilter, "All Statuses", metaSource.available_statuses || [], humanize);
     renderAuditIntegrity(filtered.integrity);
 
     const events = filtered.events || [];
@@ -1235,38 +1319,35 @@ async function loadAuditTrail() {
       ? events
           .map((ev) => {
             const transition = ev.previous_status || ev.new_status
-              ? `${ev.previous_status || "NEW"} → ${ev.new_status || "—"}`
-              : ev.type;
-            const shortHash = ev.entry_hash ? `sha256:${ev.entry_hash.slice(0, 12)}…` : "legacy-unhashed";
+              ? `${humanize(ev.previous_status || "new")} → ${humanize(ev.new_status || "—")}`
+              : humanize(ev.type);
             return `
               <div class="row-card audit-row">
                 <div>
                   <div class="audit-meta-line">
-                    <span class="badge">#${ev.id} (seq ${ev.seq ?? ev.id})</span>
-                    <span class="badge">${escapeHtml(ev.type)}</span>
+                    <span class="badge">${escapeHtml(humanize(ev.type))}</span>
                     <span class="transition-pill">${escapeHtml(transition)}</span>
-                    ${ev.is_sample ? `<span class="badge sample-tag">SAMPLE / MOCK DATA</span>` : ""}
+                    ${ev.is_sample ? `<span class="badge sample-tag">Sample / Mock Data</span>` : ""}
                   </div>
                   <div>
-                    <strong>${ev.listing_id != null ? `Batch #${ev.listing_id}` : "System / Account"}</strong>
-                    ${ev.food_name ? `<span>· ${escapeHtml(ev.food_name)}</span>` : ""}
+                    <strong>${escapeHtml(ev.food_name || (ev.listing_id != null ? listingLabel(ev.listing_id) : "Account change"))}</strong>
                   </div>
                   <div class="muted">
-                    Actor: <strong>${escapeHtml(ev.actor_name || "System")}</strong> (${escapeHtml(ev.actor_role || "system")})
+                    By <strong>${escapeHtml(ev.actor_name || "System")}</strong>${ev.actor_role ? ` (${escapeHtml(humanize(ev.actor_role))})` : ""}
                     ${ev.reason ? ` · ${escapeHtml(ev.reason)}` : ""}
                   </div>
                 </div>
-                <div style="text-align: right;">
+                <div class="audit-side">
                   <div class="muted">${fmtDate(ev.created_at)}</div>
-                  <span class="hash-chip" title="${escapeHtml(ev.entry_hash || "")}">${escapeHtml(shortHash)}</span>
+                  <span class="hash-chip" title="${escapeHtml(ev.entry_hash ? `Fingerprint: ${ev.entry_hash}` : "Recorded before sealing was added")}">${ev.entry_hash ? "Sealed" : "Older entry"}</span>
                 </div>
               </div>
             `;
           })
           .join("")
-      : `<div class="card"><p class="muted">No audit entries match the current filters.</p></div>`;
+      : emptyState("No entries match these filters", "Try clearing the filters.");
   } catch (err) {
-    if (auditEventsList) auditEventsList.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+    if (auditEventsList) auditEventsList.innerHTML = errorState(err, "the audit trail");
   }
 }
 
@@ -1277,7 +1358,7 @@ async function loadReceipts() {
     const batchFilterVal = auditBatchFilter && auditBatchFilter.value ? Number(auditBatchFilter.value) : null;
     const filtered = batchFilterVal ? receipts.filter((r) => r.batch.listing_id === batchFilterVal) : receipts;
     if (!filtered.length) {
-      receiptsList.innerHTML = `<div class="card"><p class="muted">No completed handover receipts yet. Claim an active batch and confirm pickup with the 4-digit handover code to generate a receipt.</p></div>`;
+      receiptsList.innerHTML = emptyState("No handover receipts yet", "A receipt is created when a canteen confirms pickup with the agency's 4-digit code.");
       return;
     }
     receiptsList.innerHTML = filtered
@@ -1285,7 +1366,7 @@ async function loadReceipts() {
         <div class="row-card">
           <div>
             <strong>${escapeHtml(r.receipt_id)} · ${escapeHtml(r.batch.food_name)}</strong>
-            ${r.is_sample ? `<span class="badge sample-tag">SAMPLE / MOCK DATA</span>` : ""}
+            ${r.is_sample ? `<span class="badge sample-tag">Sample / Mock Data</span>` : ""}
             <div class="muted">
               Donor: ${escapeHtml(r.donor.label)} → Receiver: ${escapeHtml(r.receiver.label)} ·
               Quantity: ${escapeHtml(r.batch.quantity)} · Collected: ${fmtDate(r.handover.collected_at || r.generated_at)}
@@ -1302,7 +1383,7 @@ async function loadReceipts() {
       `)
       .join("");
   } catch (err) {
-    receiptsList.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+    receiptsList.innerHTML = errorState(err, "receipts");
   }
 }
 
@@ -1334,9 +1415,9 @@ window.downloadReceipt = async (listingId, format = "json") => {
     const ext = format === "text" ? "txt" : "json";
     const mime = format === "text" ? "text/plain;charset=utf-8" : "application/json";
     triggerFileDownload(`platerelay-receipt-${listingId}.${ext}`, text, mime);
-    showToast(`Exported receipt #${listingId} (${ext.toUpperCase()})`);
+    showToast(`Receipt downloaded (${ext.toUpperCase()}).`);
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 };
 
@@ -1352,10 +1433,10 @@ window.openReceiptModal = async (listingId) => {
     activeReceiptListingId = listingId;
     activeReceiptData = receipt;
 
-    receiptModalMeta.textContent = `${receipt.receipt_id} · Generated ${fmtDate(receipt.generated_at)}${receipt.simulation_mode ? " (Simulated Clock)" : ""}`;
+    receiptModalMeta.textContent = `${receipt.receipt_id} · Created ${fmtDate(receipt.generated_at)}${receipt.simulation_mode ? " (demo clock)" : ""}`;
     receiptModalBadges.innerHTML = [
-      `<span class="badge">${escapeHtml(receipt.handover.status)}</span>`,
-      receipt.is_sample ? `<span class="badge sample-tag">SAMPLE / MOCK DATA</span>` : "",
+      `<span class="badge">${escapeHtml(humanize(receipt.handover.status))}</span>`,
+      receipt.is_sample ? `<span class="badge sample-tag">Sample / Mock Data</span>` : "",
     ].join(" ");
     receiptNonCertNotice.textContent = receipt.non_certification_notice;
 
@@ -1363,25 +1444,25 @@ window.openReceiptModal = async (listingId) => {
     const allergens = b.allergens?.length ? b.allergens.map(escapeHtml).join(", ") : "None listed";
     receiptModalBody.innerHTML = `
       <div class="receipt-box">
-        <h4>Batch Details (#${b.listing_id})</h4>
+        <h4>Batch details</h4>
         <div><strong>Food:</strong> ${escapeHtml(b.food_name)}</div>
-        <div><strong>Category / Diet:</strong> ${escapeHtml(b.category)} · ${escapeHtml(b.diet)}</div>
+        <div><strong>Category / Diet:</strong> ${escapeHtml(humanize(b.category))} · ${b.diet === "veg" ? "Veg" : "Non-veg"}</div>
         <div><strong>Quantity:</strong> ${escapeHtml(b.quantity)}</div>
         <div><strong>Allergens:</strong> ${allergens}</div>
         <div><strong>Location:</strong> ${escapeHtml(b.location)}</div>
       </div>
       <div class="receipt-box">
         <h4>Donor &amp; Receiver</h4>
-        <div><strong>Donor:</strong> ${escapeHtml(receipt.donor.label)} (#${receipt.donor.user_id})</div>
+        <div><strong>Donor:</strong> ${escapeHtml(receipt.donor.label)}</div>
         <div><strong>Donor details reviewed:</strong> ${receipt.donor.details_reviewed ? "Yes (admin checked)" : "No"}</div>
-        <div><strong>Receiver:</strong> ${escapeHtml(receipt.receiver.label)} (#${receipt.receiver.user_id})</div>
+        <div><strong>Receiver:</strong> ${escapeHtml(receipt.receiver.label)}</div>
         <div><strong>Receiver approved:</strong> ${receipt.receiver.approved ? "Yes" : "No"}</div>
         <div><strong>Safety checklist:</strong> ${escapeHtml(receipt.safety_checklist.status_label)}</div>
       </div>
       <div class="receipt-box">
-        <h4>Handover &amp; Timestamps</h4>
+        <h4>Handover &amp; times</h4>
         <div><strong>Handover Code:</strong> <span class="pickup-code">${escapeHtml(receipt.handover.handover_code)}</span></div>
-        <div><strong>Claim ID:</strong> #${receipt.handover.claim_id}</div>
+        <div><strong>Claim reference:</strong> ${escapeHtml(receipt.handover.claim_id)}</div>
         <div><strong>Prepared at:</strong> ${fmtDate(b.prepared_at)}</div>
         <div><strong>Claimed at:</strong> ${fmtDate(receipt.handover.claimed_at)}</div>
         <div><strong>Picked up at:</strong> ${receipt.handover.collected_at ? fmtDate(receipt.handover.collected_at) : "Recorded"}</div>
@@ -1395,7 +1476,7 @@ window.openReceiptModal = async (listingId) => {
     if (toggleReceiptTextBtn) toggleReceiptTextBtn.textContent = "Text View";
     receiptModal.classList.remove("hidden");
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 };
 
@@ -1409,9 +1490,9 @@ async function exportDemoEvidence() {
       JSON.stringify(bundle, null, 2),
       "application/json"
     );
-    showToast(`Exported demo evidence (${bundle.events.length} audit events, ${bundle.handover_receipts.length} receipts).`);
+    showToast(`Demo evidence downloaded: ${bundle.events.length} log entries and ${bundle.handover_receipts.length} receipts.`);
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 }
 
@@ -1450,7 +1531,7 @@ async function loadRecovery() {
   if (!recoveryPendingList || !recoveryResolvedList) return;
   if (!currentUser || !["canteen", "admin"].includes(currentUser.role)) {
     if (recoveryTabBtn) recoveryTabBtn.textContent = "No-Show Recovery";
-    recoveryPendingList.innerHTML = `<div class="card"><p class="muted">Switch acting user to a Canteen or Admin to manage no-show recoveries.</p></div>`;
+    recoveryPendingList.innerHTML = emptyState("For canteens and admins", "Choose a canteen or the Admin demo user to handle missed pickups.");
     recoveryResolvedList.innerHTML = "";
     return;
   }
@@ -1467,8 +1548,8 @@ async function loadRecovery() {
       ? pending
           .map((item) => {
             const bufferBadge = item.can_relist
-              ? `<span class="badge buffer-ok">${item.remaining_buffer_minutes}m buffer before hard expiry — Eligible to Relist</span>`
-              : `<span class="badge buffer-bad">${item.remaining_buffer_minutes}m buffer — No Safe Buffer (Mark EXPIRED)</span>`;
+              ? `<span class="badge buffer-ok">${item.remaining_buffer_minutes}m left before hard expiry — can relist</span>`
+              : `<span class="badge buffer-bad">Only ${item.remaining_buffer_minutes}m left — mark as expired</span>`;
             const defaultReason = item.can_relist
               ? `No-show by ${item.missed_claim.agency_name}; reopening remaining window`
               : item.block_reason || "No remaining window buffer before hard expiry";
@@ -1476,49 +1557,49 @@ async function loadRecovery() {
               <article class="card recovery-card">
                 <div class="card-top">
                   <div>
-                    <div class="card-title">#${item.listing_id} ${escapeHtml(item.food_name)}</div>
+                    <div class="card-title">${escapeHtml(item.food_name)}</div>
                     <div class="muted">${escapeHtml(item.canteen_name)} · ${escapeHtml(item.quantity)} · ${escapeHtml(item.location)}</div>
                   </div>
                   <div class="card-actions">
-                    ${item.is_sample ? `<span class="badge sample-tag">SAMPLE / MOCK DATA</span>` : ""}
-                    <span class="badge">${escapeHtml(item.status)}</span>
-                    <span class="badge">Relists: ${item.relist_count} / ${data.max_relist_count}</span>
+                    ${item.is_sample ? `<span class="badge sample-tag">Sample / Mock Data</span>` : ""}
+                    <span class="badge">${escapeHtml(humanize(item.status))}</span>
+                    <span class="badge">Relisted ${item.relist_count} of ${data.max_relist_count}</span>
                   </div>
                 </div>
                 <div class="card-actions">${bufferBadge}</div>
                 <div class="meta">
-                  <span><strong>No-show agency:</strong> ${escapeHtml(item.missed_claim.agency_name)} (${escapeHtml(item.missed_claim.reason || "No-show past pickup_window_end")})</span>
+                  <span><strong>Missed by:</strong> ${escapeHtml(item.missed_claim.agency_name)} (${escapeHtml(item.missed_claim.reason || "did not arrive before the pickup window ended")})</span>
                   <span><strong>Window ended:</strong> ${fmtDate(item.pickup_deadline)} · <strong>Hard expiry:</strong> ${fmtDate(item.expires_at)}</span>
                 </div>
                 <div class="recovery-actions-row">
                   <input type="text" class="recovery-reason-input" id="recReason-${item.listing_id}" value="${escapeHtml(defaultReason)}" placeholder="Recovery reason / notes" />
-                  ${item.can_relist ? `<button type="button" class="btn primary btn-sm" onclick="recoverBatch(${item.listing_id}, 'relist')">Relist as OPEN</button>` : ""}
-                  <button type="button" class="btn danger btn-sm" onclick="recoverBatch(${item.listing_id}, 'expire')">Mark EXPIRED</button>
+                  ${item.can_relist ? `<button type="button" class="btn primary btn-sm" onclick="recoverBatch(${item.listing_id}, 'relist')">Relist for pickup</button>` : ""}
+                  <button type="button" class="btn danger btn-sm" onclick="recoverBatch(${item.listing_id}, 'expire')">Mark as expired</button>
                 </div>
               </article>
             `;
           })
           .join("")
-      : `<div class="card"><p class="muted">No pending missed-pickup cases right now.</p></div>`;
+      : emptyState("No missed pickups to handle", "When an agency misses a pickup window, it will show up here.");
 
     recoveryResolvedList.innerHTML = resolved.length
       ? resolved
           .map((item) => `
             <div class="row-card">
               <div>
-                <strong>#${item.listing_id} ${escapeHtml(item.food_name)}</strong>
-                ${item.is_sample ? `<span class="badge sample-tag">SAMPLE / MOCK DATA</span>` : ""}
-                <span class="badge">${escapeHtml(item.recovery_status || item.status)}</span>
-                <span class="badge">Relists: ${item.relist_count}</span>
-                <div class="muted">No-show: ${escapeHtml(item.missed_claim.agency_name)} · Decision note: ${escapeHtml(item.last_recovery_reason || "—")}</div>
+                <strong>${escapeHtml(item.food_name)}</strong>
+                ${item.is_sample ? `<span class="badge sample-tag">Sample / Mock Data</span>` : ""}
+                <span class="badge">${escapeHtml(humanize(item.recovery_status || item.status))}</span>
+                <span class="badge">Relisted ${item.relist_count}×</span>
+                <div class="muted">Missed by ${escapeHtml(item.missed_claim.agency_name)} · Note: ${escapeHtml(item.last_recovery_reason || "—")}</div>
               </div>
-              <div class="muted">Status: ${escapeHtml(item.status)}</div>
+              <div class="muted">Now: ${escapeHtml(humanize(item.status))}</div>
             </div>
           `)
           .join("")
-      : `<p class="muted">No prior recovery actions recorded yet.</p>`;
+      : emptyState("No recovery decisions yet");
   } catch (err) {
-    recoveryPendingList.innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+    recoveryPendingList.innerHTML = errorState(err, "missed pickups");
   }
 }
 
@@ -1532,12 +1613,12 @@ window.recoverBatch = async (listingId, action) => {
     });
     showToast(
       action === "relist"
-        ? `Batch #${listingId} relisted as OPEN (relist #${res.relist_count}).`
-        : `Batch #${listingId} marked EXPIRED.`
+        ? `${listingLabel(listingId)} is open for pickup again.`
+        : `${listingLabel(listingId)} marked as expired.`
     );
     await refreshAllViews();
   } catch (err) {
-    showToast(err.message, true);
+    showToast(friendlyError(err), true);
   }
 };
 
@@ -1653,6 +1734,14 @@ async function loadZones() {
   return data;
 }
 
+function zoneLabel(zoneId, regionId) {
+  for (const r of zonesCache?.regions || []) {
+    const z = (r.zones || []).find((x) => x.id === zoneId);
+    if (z) return `${z.name}, ${r.name}`;
+  }
+  return [zoneId, regionId].filter(Boolean).join(", ");
+}
+
 function getZoneQueryParams() {
   const zone = document.getElementById("zoneFilter")?.value || "";
   if (!zone) return "";
@@ -1672,29 +1761,34 @@ async function loadDemands() {
     const q = getZoneQueryParams();
     const rows = await api(`/api/demand${q}`);
     if (!rows.length) {
-      listEl.innerHTML = `<p class="muted">No open demand requests in this view.</p>`;
+      listEl.innerHTML = emptyState("No open requests here", "Try another locality, or turn on Show wider region on Live Listings.");
       return;
     }
     listEl.innerHTML = rows.map(d => `
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-          <strong>${escapeHtml(d.agency_name)} — ${d.quantity} ${escapeHtml(d.unit)} (${escapeHtml(d.diet)})</strong>
-          <span class="muted">${escapeHtml(d.zone)} · ${escapeHtml(d.region)} (mock)</span>
+      <div class="row-card demand-row">
+        <div>
+          <strong>${escapeHtml(d.agency_name)} needs ${d.quantity} ${escapeHtml(d.unit)}</strong>
+          <span class="badge ${d.diet === "veg" ? "veg" : d.diet === "non-veg" ? "non-veg" : ""}">${d.diet === "any" ? "Any diet" : d.diet === "veg" ? "Veg" : "Non-veg"}</span>
+          <div class="muted">${escapeHtml(zoneLabel(d.zone, d.region))} (mock) · Needed by ${fmtDate(d.needed_by)}</div>
         </div>
-        <div class="muted" style="margin-top:4px;">Needed by: ${fmtDate(d.needed_by)}</div>
         ${typeof currentUser !== "undefined" && currentUser?.role === "agency" && d.agency_id === currentUser.id
-          ? `<button class="btn secondary" style="margin-top:8px;" onclick="closeDemand(${d.id})">Close</button>`
+          ? `<button class="btn secondary btn-sm" onclick="closeDemand(${d.id})">Close request</button>`
           : ""}
       </div>
     `).join("");
   } catch (err) {
-    listEl.innerHTML = `<p class="muted">Could not load demands.</p>`;
+    listEl.innerHTML = errorState(err, "demand requests");
   }
 }
 
 async function closeDemand(id) {
-  await api(`/api/demand/${id}/close`, { method: "POST" });
-  await loadDemands();
+  try {
+    await api(`/api/demand/${id}/close`, { method: "POST" });
+    showToast("Request closed.");
+    await loadDemands();
+  } catch (err) {
+    showToast(friendlyError(err), true);
+  }
 }
 
 document.getElementById("zoneFilter")?.addEventListener("change", () => {
@@ -1725,6 +1819,6 @@ document.getElementById("demandForm")?.addEventListener("submit", async (e) => {
     if (msg) msg.textContent = "Demand posted.";
     await loadDemands();
   } catch (err) {
-    if (msg) msg.textContent = err.message || "Could not post demand.";
+    if (msg) msg.textContent = friendlyError(err);
   }
 });
