@@ -228,6 +228,10 @@ def create_app(db_path=None, samples=None):
     def dashboard():
         return _serve_shell()
 
+    @app.get("/story")
+    def story():
+        return send_from_directory(app.static_folder, "home.html")
+
     @app.get("/how-it-works")
     def how_it_works():
         return render_template("placeholder.html", title="How It Works")

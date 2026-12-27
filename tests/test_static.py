@@ -52,6 +52,18 @@ def test_multipage_routes_serve_ui1_shell(client):
             assert marker in text
 
 
+def test_story_serves_scroll_homepage(client):
+    response = client.get("/story")
+    assert response.status_code == 200
+    text = response.get_data(as_text=True)
+    assert "Nourishment" in text
+    assert "PlateRelay does not certify food safety." in text
+    assert '<a class="pill-btn" href="/app">Open App</a>' in text
+    assert '<a class="pill-btn primary" id="nav-get-started" href="/app">Get Started</a>' in text
+    assert "onclick=\"location.href='/app'\">Get Started</button>" in text
+    assert "navTo(4)\">Get Started" not in text
+
+
 def test_placeholder_pages_are_labelled(client):
     for path in ("/how-it-works", "/impact", "/about", "/get-started"):
         response = client.get(path)
