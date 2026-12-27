@@ -349,7 +349,6 @@
   // ---- Routing & Navigation ---------------------------------------------
   function parseLocation() {
     const path = window.location.pathname.replace(/\/+$/, "") || "/app";
-    // The dashboard starts with food: /app is the food list; the map lives at /map.
     if (path === "/map") return { view: "home", batchId: null };
     const matchBatch = path.match(/^\/batches\/(\d+)$/);
     if (matchBatch) return { view: "batchDetail", batchId: Number(matchBatch[1]) };
@@ -357,7 +356,7 @@
     if (path === "/donor") return { view: "donor", batchId: null };
     if (path === "/receiver") return { view: "receiver", batchId: null };
     if (path === "/audit") return { view: "audit", batchId: null };
-    return { view: "batches", batchId: null };
+    return { view: "home", batchId: null };
   }
 
   function applyQueryFromUrl() {

@@ -130,7 +130,7 @@
     if (overlay) {
       overlay.classList.toggle("hidden-intro", !isIntro);
     }
-    const onMapPage = /^\/map\/?$/.test(window.location.pathname);
+    const onMapPage = /^\/(?:app|map)?\/?$/.test(window.location.pathname);
     if (onMapPage) {
       document.body.classList.add("map-route");
       document.body.classList.toggle("map-intro-active", isIntro);

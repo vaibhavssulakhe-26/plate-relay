@@ -136,7 +136,7 @@ def test_static_assets_are_served(client):
     assert 'type: "globe"' in map_js
     assert 'once("moveend"' in map_js
     assert "map-intro-active" in map_js
-    assert '/^\\/map\\/?$/' in map_js
+    assert '/^\\/(?:app|map)?\\/?$/' in map_js
     assert "ml-pin-anchor" in map_js
     assert "ml-pin-dot" in map_js
     assert "is-pop-enter" in map_js
@@ -152,7 +152,7 @@ def test_static_assets_are_served(client):
     app_html = client.get("/app").get_data(as_text=True)
     assert 'class="map-hub-stage is-intro"' in app_html
     assert "map-intro-active" in app_html
-    assert '/^\\/map\\/?$/' in app_html
+    assert '/^\\/(?:app|map)?\\/?$/' in app_html
     assert '<section id="homeView" class="route-view" data-view="home">' in app_html
     assert 'id="navPillCover"' in app_html
     assert "notch-wave" in app_html

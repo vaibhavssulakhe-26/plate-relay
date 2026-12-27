@@ -21,7 +21,7 @@
 </head>
 <body>
   <script>
-    if (/^\/map\/?$/.test(location.pathname)) {
+    if (/^\/(?:app|map)?\/?$/.test(location.pathname)) {
       document.body.classList.add("map-route");
       if (!new URLSearchParams(location.search).has("listing")) {
         document.body.classList.add("map-intro-active");
