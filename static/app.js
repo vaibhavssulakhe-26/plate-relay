@@ -2191,8 +2191,89 @@
     document.getElementById("loadDemoScenariosBtn")?.addEventListener("click", loadDemoScenarios);
   }
 
+  // ---- Body-Mounted Floating Tooltip (Never Clipped or Blocked) ---------
+  function initFloatingTooltips() {
+    let tipEl = document.getElementById("prTooltip");
+    if (!tipEl) {
+      tipEl = document.createElement("div");
+      tipEl.id = "prTooltip";
+      tipEl.className = "pr-tooltip";
+      tipEl.setAttribute("role", "tooltip");
+      tipEl.setAttribute("aria-hidden", "true");
+      document.body.appendChild(tipEl);
+    }
+    let activeTarget = null;
+
+    function hideTip() {
+      activeTarget = null;
+      tipEl.classList.remove("is-visible");
+      tipEl.setAttribute("aria-hidden", "true");
+    }
+
+    function showTip(target) {
+      const text = target && target.getAttribute("data-tip");
+      if (!text) {
+        hideTip();
+        return;
+      }
+      activeTarget = target;
+      tipEl.textContent = text;
+      tipEl.setAttribute("aria-hidden", "false");
+      tipEl.style.left = "0px";
+      tipEl.style.top = "0px";
+
+      const rect = target.getBoundingClientRect();
+      const tw = tipEl.offsetWidth || 160;
+      const th = tipEl.offsetHeight || 28;
+      const margin = 10;
+
+      const placeBelow = Boolean(target.closest(".pr-header-wrap")) || rect.top - th - 10 < margin;
+      let top = placeBelow ? rect.bottom + 8 : rect.top - th - 8;
+      if (top + th > window.innerHeight - margin) {
+        top = Math.max(margin, rect.top - th - 8);
+      }
+      if (top < margin) {
+        top = Math.min(window.innerHeight - th - margin, rect.bottom + 8);
+      }
+
+      let left = rect.left + rect.width / 2 - tw / 2;
+      left = Math.max(margin, Math.min(left, window.innerWidth - tw - margin));
+
+      tipEl.style.left = `${Math.round(left)}px`;
+      tipEl.style.top = `${Math.round(top)}px`;
+      tipEl.classList.add("is-visible");
+    }
+
+    document.addEventListener("mouseover", (e) => {
+      const t = e.target && e.target.closest ? e.target.closest("[data-tip]") : null;
+      if (t) showTip(t);
+    });
+    document.addEventListener("mouseout", (e) => {
+      if (!activeTarget) return;
+      const rel = e.relatedTarget;
+      const next = rel && rel.closest ? rel.closest("[data-tip]") : null;
+      if (!next || next !== activeTarget) {
+        if (next) showTip(next);
+        else hideTip();
+      }
+    });
+    document.addEventListener("focusin", (e) => {
+      const t = e.target && e.target.closest ? e.target.closest("[data-tip]") : null;
+      if (t) showTip(t);
+    });
+    document.addEventListener("focusout", (e) => {
+      if (!activeTarget) return;
+      const rel = e.relatedTarget;
+      if (!rel || !activeTarget.contains(rel)) hideTip();
+    });
+    document.addEventListener("mousedown", hideTip);
+    window.addEventListener("scroll", hideTip, true);
+    window.addEventListener("resize", hideTip);
+  }
+
   // ---- Boot Sequence ----------------------------------------------------
   (async function init() {
+    initFloatingTooltips();
     wireEvents();
     if (window.PlateRelayMap) {
       window.PlateRelayMap.init({

@@ -106,54 +106,34 @@ a { color: inherit; }
 }
 .skip-link:focus { left: 12px; }
 
-/* ---- Instant Cursor-Hover Tooltips ([data-tip]) ------------------------- */
-[data-tip] { position: relative; }
-[data-tip]::after {
-  content: attr(data-tip);
-  position: absolute;
-  bottom: calc(100% + 7px);
-  left: 50%;
-  transform: translateX(-50%) translateY(4px);
-  max-width: 260px;
-  width: max-content;
-  white-space: normal;
-  text-align: center;
+/* ---- Floating Portal Tooltip (#prTooltip on document.body) ------------ */
+.pr-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  max-width: min(260px, calc(100vw - 20px));
   padding: 6px 10px;
-  border-radius: 8px;
-  background: rgba(15, 23, 42, 0.92);
-  backdrop-filter: blur(8px);
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   color: #FFFFFF;
   font-family: var(--font-sans);
   font-size: 0.72rem;
   font-weight: 500;
   line-height: 1.35;
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18);
+  text-align: center;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.24);
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  z-index: 220;
-  transition: opacity 150ms ease, transform 150ms ease;
+  transition: opacity 130ms ease;
 }
-.pr-header [data-tip]::after {
-  bottom: auto;
-  top: calc(100% + 7px);
-  transform: translateX(-50%) translateY(-4px);
-}
-.sim-demo-group [data-tip]::after,
-.header-actions > :last-child[data-tip]::after {
-  left: auto;
-  right: 0;
-  transform: translateY(4px);
-}
-.sim-demo-group [data-tip]:hover::after,
-.header-actions > :last-child[data-tip]:hover::after {
-  transform: translateY(0);
-}
-[data-tip]:hover::after,
-[data-tip]:focus-visible::after {
+.pr-tooltip.is-visible {
   opacity: 1;
   visibility: visible;
-  transform: translateX(-50%) translateY(0);
 }
 
 /* ---- Floating Frosted Header ----------------------------------------- */
@@ -245,6 +225,7 @@ a { color: inherit; }
 }
 
 .pr-user-cluster { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.user-select-wrap { max-width: 138px; overflow: hidden; flex-shrink: 0; }
 .user-select-wrap select {
   padding: 5px 8px;
   border: 1px solid var(--green-border);
@@ -252,7 +233,9 @@ a { color: inherit; }
   background: rgba(255, 255, 255, 0.9);
   font-size: 0.74rem;
   font-weight: 600;
-  max-width: 140px;
+  width: 138px;
+  max-width: 138px;
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   cursor: pointer;
@@ -867,9 +850,6 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; fon
   .lifecycle-stepper { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 640px) {
-  /* Hidden hover tooltips must not widen the page on phones (caused sideways scroll). */
-  [data-tip]:not(:hover):not(:focus-visible)::after { display: none; }
-  [data-tip]::after { max-width: min(240px, calc(100vw - 32px)); }
   .pr-notice-line { font-size: 0.66rem; border-radius: var(--radius-md); }
   .form-grid-2 { grid-template-columns: 1fr; }
   .batches-grid { grid-template-columns: 1fr; }
