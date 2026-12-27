@@ -128,9 +128,9 @@
     try {
       if (typeof map.setSky === "function") {
         map.setSky({
-          "sky-color": "#E2E8F0",
-          "horizon-color": "#F8FAFC",
-          "fog-color": "#F8F9FA",
+          "sky-color": "#ECF5EF",
+          "horizon-color": "#FFFFFF",
+          "fog-color": "#F8FAF9",
           "sky-horizon-blend": 0.48,
           "horizon-fog-blend": 0.52,
           "fog-ground-blend": 0.45,
@@ -141,7 +141,7 @@
       // ignore
     }
 
-    // Sculpt Positron palette: sleek architectural slate oceans on Globe, porcelain continents & light streets on City
+    // Sculpt palette to serene White + Environmental Green harmony
     try {
       const style = map.getStyle();
       const layers = (style && style.layers) || [];
@@ -151,22 +151,21 @@
         if (layer.type === "background") {
           map.setPaintProperty(layer.id, "background-color", [
             "interpolate", ["linear"], ["zoom"],
-            2, "#F8FAFC",
-            7, "#F4F6F8",
-            11, "#F8F9FA",
+            2, "#FFFFFF",
+            7, "#FAFCFB",
+            11, "#F8FAF9",
           ]);
         } else if (layer.type === "fill" && (srcLayer === "water" || lid === "water" || lid.startsWith("water"))) {
           map.setPaintProperty(layer.id, "fill-color", [
             "interpolate", ["linear"], ["zoom"],
-            2, "#475569",
-            5.5, "#64748B",
-            9, "#CBD5E1",
-            12, "#DCE5EE",
+            2, "#6E8F7B",
+            5.5, "#92B09E",
+            9, "#D5E4DC",
+            12, "#E4EFE9",
           ]);
         }
       });
 
-      // Add subtle 3D translucent buildings when zoomed in on OpenFreeMap vector source
       const vectorSource = Object.keys((style && style.sources) || {}).find(
         (k) => style.sources[k].type === "vector"
       );
@@ -178,7 +177,7 @@
           type: "fill-extrusion",
           minzoom: 12.2,
           paint: {
-            "fill-extrusion-color": "#E2E8F0",
+            "fill-extrusion-color": "#E6EFEA",
             "fill-extrusion-height": ["coalesce", ["get", "render_height"], 14],
             "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
             "fill-extrusion-opacity": ["interpolate", ["linear"], ["zoom"], 12.2, 0, 13.0, 0.52],
@@ -205,9 +204,9 @@
         type: "line",
         source: "relay-routes",
         paint: {
-          "line-color": ["match", ["get", "kind"], "claimed", "#10B981", "#F59E0B"],
-          "line-width": 8,
-          "line-opacity": 0.22,
+          "line-color": "#16A34A",
+          "line-width": 7,
+          "line-opacity": 0.14,
           "line-blur": 4,
         },
       });
@@ -218,10 +217,10 @@
         type: "line",
         source: "relay-routes",
         paint: {
-          "line-color": ["match", ["get", "kind"], "claimed", "#059669", "#D97706"],
-          "line-width": 2.6,
+          "line-color": "#15803D",
+          "line-width": 2.4,
           "line-dasharray": [2, 1.5],
-          "line-opacity": 0.9,
+          "line-opacity": 0.85,
         },
       });
     }

@@ -17,16 +17,16 @@ def test_multipage_routes_serve_ui1_shell(client):
         response = client.get(path)
         assert response.status_code == 200, f"{path} failed"
         text = response.get_data(as_text=True)
+        assert "safety-banner" not in text
         for marker in (
             "Plate Relay",
             "Plus+Jakarta+Sans",
             "JetBrains+Mono",
             "Simulation Mode",
-            "IST Clock",
             "Jump to Expiry",
             "Reset Clock",
-            "Load Demo Scenarios",
-            "Sample / Mock Data",
+            "Load Sample Demo Scenarios",
+            "Sample/Mock",
             "does not certify food safety",
             "maplibre-gl",
             "Globe",
@@ -36,15 +36,15 @@ def test_multipage_routes_serve_ui1_shell(client):
             "Receivers",
             "Skip Intro",
             "Replay Intro",
-            "Map Hub",
-            "Surplus Rescue Batches",
+            "Surplus Batches",
             "Batch Inspector",
             "Donor Verification",
-            "Receiver Verification Profile",
-            "Append-Only Audit Trail",
+            "Receiver Verification",
+            "Audit Trail",
             "Export Demo Evidence",
             "Handover Receipt",
             "Claim Conflict",
+            "data-tip",
             "/static/styles.css",
             "/static/map.js",
             "/static/app.js",
@@ -75,10 +75,12 @@ def test_static_assets_are_served(client):
     css_resp = client.get("/static/styles.css")
     assert css_resp.status_code == 200
     css = css_resp.get_data(as_text=True)
-    assert "#F8F9FA" in css
+    assert "#F8FAF9" in css
+    assert "#15803D" in css
     assert "Plus Jakarta Sans" in css
     assert "JetBrains Mono" in css
     assert "tabular-nums" in css
+    assert ".kv-row" in css
 
     assert client.get("/static/map.js").status_code == 200
     map_js = client.get("/static/map.js").get_data(as_text=True)

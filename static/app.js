@@ -232,8 +232,8 @@
     const resetBtn = document.getElementById("simResetClockBtn");
     if (simBar) simBar.classList.toggle("active", simClock.simulationMode);
     if (badge) {
-      badge.textContent = simClock.simulationMode ? "Simulation Mode: ACTIVE" : "Simulation Mode: OFF (Live)";
-      badge.className = `status-badge ${simClock.simulationMode ? "amber" : "emerald"}`;
+      badge.innerHTML = `<span class="sig-dot ${simClock.simulationMode ? "amber" : "green"}"></span>${simClock.simulationMode ? "Simulation: ON" : "Simulation Mode: OFF"}`;
+      badge.className = `status-badge ${simClock.simulationMode ? "active-green" : ""}`;
     }
     renderSimClockReadout();
     if (offsetEl) offsetEl.textContent = simClock.simulationMode ? formatOffsetLabel(simClock.offsetSeconds) : "";
@@ -399,6 +399,24 @@
     return { text, urgent: mins < 30 };
   }
 
+  const UI_ICONS = {
+    inspect: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`,
+    race: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>`,
+    flag: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`,
+    receipt: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16l3-2 3 2 3-2 3 2 3-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`,
+    cancel: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`,
+    missed: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
+  };
+
+  function sigPill(label, dot = "green", tip = "", activeGreen = false) {
+    const tipAttr = tip ? ` data-tip="${escapeHtml(tip)}"` : "";
+    return `<span class="status-badge ${activeGreen ? "active-green" : ""}"${tipAttr}><span class="sig-dot ${dot}" aria-hidden="true"></span>${escapeHtml(label)}</span>`;
+  }
+
+  function kvRow(label, valueHtml) {
+    return `<div class="kv-row"><span class="kv-k">${escapeHtml(label)}</span><span class="kv-v">${valueHtml}</span></div>`;
+  }
+
   function getWindowUrgencyInfo(l) {
     const nowMs = getAppNowMs();
     const startMs = new Date(l.pickup_start || l.created_at).getTime();
@@ -413,51 +431,51 @@
     const upcoming = !expired && nowMs < startMs;
 
     let level = "normal";
-    let badgeText = l.status === "collected" ? "Picked up" : l.status === "claimed" ? "Claimed" : "Open window";
-    let badgeClass = l.status === "collected" || l.status === "available" ? "emerald" : "neutral";
+    let badgeText = l.status === "collected" ? "Picked Up" : l.status === "claimed" ? "Claimed" : "Open";
+    let dot = "green";
 
     if (l.flagged_unsafe || l.status === "cancelled") {
       level = "removed";
-      badgeText = l.flagged_unsafe ? "Removed: unsafe/spoiled" : "Removed";
-      badgeClass = "crimson";
+      badgeText = "Removed";
+      dot = "crimson";
     } else if (l.status === "collected") {
       level = "collected";
-      badgeText = "PICKED_UP";
-      badgeClass = "emerald";
+      badgeText = "Picked Up";
+      dot = "green";
     } else if (expired) {
       level = "expired";
-      badgeText = "EXPIRED";
-      badgeClass = "crimson";
+      badgeText = "Expired";
+      dot = "crimson";
     } else if (upcoming) {
       const minsToOpen = Math.max(1, Math.ceil((startMs - nowMs) / 60000));
       level = "upcoming";
-      badgeText = `Opens in ${minsToOpen}m`;
-      badgeClass = "amber";
+      badgeText = `Opens ${minsToOpen}m`;
+      dot = "amber";
     } else if (remWindowSec <= 15 * 60) {
       level = "critical";
-      badgeText = `<15m critical`;
-      badgeClass = "crimson";
+      badgeText = `<15m`;
+      dot = "crimson";
     } else if (remWindowSec <= 30 * 60) {
       level = "warning";
-      badgeText = `<30m closing soon`;
-      badgeClass = "amber";
+      badgeText = `<30m`;
+      dot = "amber";
     }
 
     const totalMs = Math.max(60000, deadlineMs - startMs);
     const remainingRatio = Math.max(0, Math.min(1, (deadlineMs - nowMs) / totalMs));
-    return { level, badgeText, badgeClass, expired, upcoming, holdingMins, remainingRatio };
+    return { level, badgeText, dot, badgeClass: level === "normal" || level === "collected" ? "active-green" : "", expired, upcoming, holdingMins, remainingRatio };
   }
 
   function renderListingBadges(l) {
     const badges = [];
-    if (l.is_sample) badges.push(`<span class="badge sample-tag">Sample / Mock Data</span>`);
-    if (l.flagged_unsafe) badges.push(`<span class="badge crimson" title="${escapeHtml(l.unsafe_reason || "")}">Removed: Unsafe</span>`);
-    if (l.relist_count > 0) badges.push(`<span class="badge neutral">Relisted ${l.relist_count}×</span>`);
+    if (l.is_sample) badges.push(sigPill("Sample", "green", "Synthetic mock batch for demonstration"));
+    if (l.flagged_unsafe) badges.push(sigPill("Unsafe", "crimson", l.unsafe_reason || "Flagged unsafe and removed"));
+    if (l.relist_count > 0) badges.push(sigPill(`Relist ${l.relist_count}×`, "amber", l.last_recovery_reason || "Reopened after no-show"));
     if (l.safety_badge === "not_verified") {
       const detail = (l.safety_reasons || []).map(humanize).join(", ");
-      badges.push(`<span class="badge amber" title="${escapeHtml(detail)}">Safety not verified</span>`);
+      badges.push(sigPill("Safety not verified", "amber", `${detail}. Plate Relay does not certify food safety.`));
     } else if (l.donor_details_reviewed) {
-      badges.push(`<span class="badge emerald" title="Admin checked registration details (not a food inspection)">Donor details reviewed</span>`);
+      badges.push(sigPill("Details reviewed", "green", "Admin checked typed registration details (not a food inspection)"));
     }
     return badges.join(" ");
   }
@@ -529,8 +547,9 @@
     if (!badge) return;
     if (!currentUser) { badge.textContent = ""; return; }
     const st = currentUser.blocked ? "Blocked" : currentUser.approved ? "Approved" : "Pending";
-    badge.textContent = `${humanize(currentUser.role)} · ${st}`;
-    badge.className = `status-badge ${currentUser.blocked ? "crimson" : currentUser.approved ? "emerald" : "amber"}`;
+    const dot = currentUser.blocked ? "crimson" : currentUser.approved ? "green" : "amber";
+    badge.innerHTML = `<span class="sig-dot ${dot}"></span>${escapeHtml(humanize(currentUser.role))} · ${st}`;
+    badge.className = `status-badge ${currentUser.approved && !currentUser.blocked ? "active-green" : ""}`;
   }
 
   function switchDemoUserByRole(role) {
@@ -682,7 +701,6 @@
 
     const donors = users.filter((u) => u.role === "canteen" && u.approved && !u.blocked);
     const receivers = users.filter((u) => u.role === "agency" && u.approved && !u.blocked);
-    const partnerTotal = donors.length + receivers.length;
     const activeTotal = open.length + claimed.length;
     const demandQtyTotal = openDemands.reduce((acc, d) => acc + (Number(d.quantity) || 0), 0);
 
@@ -692,38 +710,27 @@
     setTxt("hubClaimedCount", claimed.length);
     setTxt("hubIssueCount", issues.length);
     setTxt("hubTotalActive", activeTotal);
-    setTxt("hubUrgentDelta", `+${urgent.length} <30m urgent · ${collected.length} collected`);
-    setTxt("hubPartnerRatio", partnerTotal ? (receivers.length / Math.max(1, partnerTotal)).toFixed(2) : "0.00");
+    setTxt("hubUrgentDelta", `${urgent.length} urgent · ${collected.length} collected`);
     setTxt("hubPartnerCountSub", `${donors.length} Donors · ${receivers.length} NGOs`);
-    setTxt("hubDonorCountPill", `${donors.length} Approved Donors`);
-    setTxt("hubReceiverCountPill", `${receivers.length} Verified Receivers`);
+    setTxt("hubDonorCountPill", `${donors.length} Donors`);
+    setTxt("hubReceiverCountPill", `${receivers.length} Receivers`);
     setTxt("hubPeakDemandQty", demandQtyTotal);
 
-    // Safe buffer stability gauge position (live healthy ratio)
     const stabilityEl = document.getElementById("hubStabilityPill");
     if (stabilityEl) {
       const denom = Math.max(1, activeTotal + issues.length);
       const healthyRatio = Math.max(0.14, Math.min(0.86, (open.length + collected.length - urgent.length * 0.4) / denom));
       stabilityEl.style.left = `${Math.round(healthyRatio * 100)}%`;
-      stabilityEl.className = `scale-pill ${issues.length > open.length ? "crimson" : urgent.length > 0 ? "amber" : "emerald"}`;
     }
 
-    // Visual KPI distribution bar (ui1.mp4 Fleet Efficiency strip)
     const barsEl = document.getElementById("hubPulseBars");
     if (barsEl) {
-      const buckets = [
-        ...Array(Math.max(2, open.length)).fill("var(--emerald)"),
-        ...Array(urgent.length).fill("var(--amber)"),
-        ...Array(claimed.length).fill("#3B82F6"),
-        ...Array(issues.length).fill("var(--crimson)"),
-      ].slice(0, 18);
-      while (buckets.length < 10) buckets.push("rgba(203, 213, 225, 0.5)");
-      barsEl.innerHTML = buckets
-        .map((c, idx) => `<span class="pulse-bar-seg" style="background:${c};height:${10 + ((idx * 7) % 18)}px;"></span>`)
-        .join("");
+      const liveSlots = Math.min(14, Math.max(2, activeTotal + collected.length));
+      barsEl.innerHTML = Array.from({ length: 14 }, (_, idx) =>
+        `<span class="pulse-bar-seg ${idx < liveSlots ? "live" : ""}" style="height:${9 + ((idx * 6) % 14)}px;"></span>`
+      ).join("");
     }
 
-    // Soonest Closing Hero Card (with ui1.mp4 route connector nodes)
     const nextBatch = open[0] || claimed[0] || pool[0];
     const heroCode = document.getElementById("heroBatchCode");
     const heroBadge = document.getElementById("heroUrgencyBadge");
@@ -731,35 +738,33 @@
     if (heroBody && heroCode && heroBadge) {
       if (!nextBatch) {
         heroCode.textContent = "#PR-NONE";
-        heroBadge.textContent = "Idle";
-        heroBadge.className = "status-badge neutral";
+        heroBadge.innerHTML = `<span class="sig-dot"></span>Idle`;
         heroBody.innerHTML = `
-          <p class="muted">No surplus batches loaded yet.</p>
-          <button type="button" class="btn primary btn-sm" onclick="document.getElementById('loadDemoScenariosBtn')?.click()">Load [SAMPLE] Scenarios</button>
+          <div class="muted">No active surplus</div>
+          <div class="hud-card-actions">
+            <button type="button" class="btn primary btn-sm" onclick="document.getElementById('loadDemoScenariosBtn')?.click()">Load Demo</button>
+          </div>
         `;
       } else {
         const uw = getWindowUrgencyInfo(nextBatch);
         const cd = formatCountdown(nextBatch.pickup_deadline);
         heroCode.textContent = `#PR-${String(nextBatch.id).padStart(3, "0")}`;
-        heroBadge.textContent = uw.badgeText;
+        heroBadge.innerHTML = `<span class="sig-dot ${uw.dot}"></span>${escapeHtml(uw.badgeText)}`;
         heroBadge.className = `status-badge ${uw.badgeClass}`;
         const pct = Math.max(8, Math.round(uw.remainingRatio * 100));
-        const fillCls = uw.level === "critical" || uw.expired ? "crimson" : uw.level === "warning" ? "amber" : "emerald";
         heroBody.innerHTML = `
-          <div><strong>${escapeHtml(nextBatch.food_name)}</strong> · <span class="tabular-nums">${escapeHtml(nextBatch.quantity)}</span></div>
-          <div class="countdown-bar">
-            <span class="countdown ${cd.urgent ? "urgent" : ""}" data-deadline="${escapeHtml(nextBatch.pickup_deadline)}">${nextBatch.status === "collected" ? "Picked Up" : cd.text}</span>
-            <span class="muted tabular-nums">${fmtDate(nextBatch.pickup_deadline)}</span>
-          </div>
-          <div class="progress-track"><div class="progress-fill ${fillCls}" style="width:${pct}%"></div></div>
-          <div class="route-connector">
-            <div class="route-node">${escapeHtml(nextBatch.canteen_name)} (${escapeHtml(nextBatch.location)})</div>
-            <div class="route-node dest">${escapeHtml(nextBatch.latest_claim?.agency_name || zoneLabel(nextBatch.zone, nextBatch.region))}</div>
+          <div style="font-weight:700;font-size:0.9rem;">${escapeHtml(nextBatch.food_name)}</div>
+          <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+          <div class="kv-list">
+            ${kvRow("Qty", `<span class="tabular-nums">${escapeHtml(nextBatch.quantity)}</span>`)}
+            ${kvRow("Window", `<span class="countdown ${cd.urgent ? "urgent" : ""}" data-deadline="${escapeHtml(nextBatch.pickup_deadline)}">${nextBatch.status === "collected" ? "Picked Up" : cd.text}</span>`)}
+            ${kvRow("Donor", escapeHtml(nextBatch.canteen_name))}
+            ${kvRow("Zone", escapeHtml(zoneLabel(nextBatch.zone, nextBatch.region)))}
           </div>
           <div class="badge-row">${renderListingBadges(nextBatch)}</div>
           <div class="hud-card-actions">
-            <a href="/batches/${nextBatch.id}" data-route-link class="btn primary btn-sm">Inspect Batch</a>
-            <a href="/batches" data-route-link class="btn secondary btn-sm">View All (${pool.length})</a>
+            <a href="/batches/${nextBatch.id}" data-route-link class="btn primary btn-sm" data-tip="Inspect locks & recovery">Inspect</a>
+            <a href="/batches" data-route-link class="icon-btn-sm" aria-label="View all batches" data-tip="View all ${pool.length} batches">${UI_ICONS.inspect}</a>
           </div>
         `;
       }
@@ -771,48 +776,47 @@
     const bodyEl = document.getElementById("pinInspectorBody");
     if (!titleEl || !bodyEl) return;
     if (!user) {
-      titleEl.textContent = "Select a Donor or Receiver Pin";
-      bodyEl.innerHTML = `<p class="muted">Click any marker on the map to inspect verification state, live batches, or demand tags.</p>`;
+      titleEl.textContent = "Select a map pin";
+      bodyEl.innerHTML = `<p class="muted">Click any Donor or Receiver marker.</p>`;
       return;
     }
 
     const pool = window._hubBatches || allBatches || [];
     const isDonor = user.role === "canteen";
     titleEl.textContent = user.name;
-    const statusBadge = user.blocked
-      ? `<span class="status-badge crimson">Blocked</span>`
-      : user.approved
-        ? `<span class="status-badge emerald">Approved Partner</span>`
-        : `<span class="status-badge amber">Pending Approval</span>`;
+    const stDot = user.blocked ? "crimson" : user.approved ? "green" : "amber";
+    const stText = user.blocked ? "Blocked" : user.approved ? "Verified" : "Pending";
 
     if (isDonor) {
       const batches = pool.filter((b) => b.canteen_id === user.id && (b.status === "available" || b.status === "claimed"));
-      const batchRows = batches.slice(0, 3).map((b) => `
-        <a href="/batches/${b.id}" data-route-link class="row-card" style="text-decoration:none;padding:8px 10px;">
-          <div>
-            <strong>${escapeHtml(b.food_name)}</strong>
-            <div class="muted tabular-nums">${escapeHtml(b.quantity)} · ${escapeHtml(b.audit_status || humanize(b.status))}</div>
-          </div>
-          <span class="status-badge ${getWindowUrgencyInfo(b).badgeClass}">${escapeHtml(getWindowUrgencyInfo(b).badgeText)}</span>
+      const batchRows = batches.slice(0, 2).map((b) => `
+        <a href="/batches/${b.id}" data-route-link class="kv-row" style="text-decoration:none;">
+          <span class="kv-k" style="color:var(--green);">${escapeHtml(b.food_name)}</span>
+          <span class="kv-v tabular-nums">${escapeHtml(b.quantity)}</span>
         </a>
       `).join("");
       bodyEl.innerHTML = `
-        <div class="badge-row">${statusBadge} <span class="badge neutral">Donor · ${escapeHtml(zoneLabel(user.zone, user.region))}</span></div>
-        <div class="stack" style="margin-top:8px;">${batchRows || emptyState("No active surplus", "Switch to Donor or Load Demo Scenarios.")}</div>
-        <div class="hud-card-actions" style="margin-top:8px;">
-          <a href="/batches?zone=${encodeURIComponent(user.zone || "")}" data-route-link class="btn primary btn-sm">Filter Zone Batches</a>
+        <div class="kv-list">
+          ${kvRow("Role", `Donor · ${sigPill(stText, stDot)}`)}
+          ${kvRow("Zone", escapeHtml(zoneLabel(user.zone, user.region)))}
+          ${batchRows}
+        </div>
+        <div class="hud-card-actions">
+          <a href="/batches?zone=${encodeURIComponent(user.zone || "")}" data-route-link class="btn primary btn-sm" data-tip="Open batches in ${escapeHtml(zoneLabel(user.zone, user.region))}">Zone Batches</a>
         </div>
       `;
     } else {
       const claims = pool.filter((b) => b.latest_claim?.agency_id === user.id && b.latest_claim?.status === "active");
       const demands = openDemands.filter((d) => d.agency_id === user.id);
       bodyEl.innerHTML = `
-        <div class="badge-row">${statusBadge} <span class="badge neutral">Receiver · ${escapeHtml(zoneLabel(user.zone, user.region))}</span></div>
-        <p class="muted" style="margin-top:6px;">Active claims: <strong class="tabular-nums">${claims.length}</strong> · Open demand tags: <strong class="tabular-nums">${demands.length}</strong></p>
-        ${demands.slice(0, 2).map((d) => `<div class="demand-tag-chip" style="margin-top:4px;">Needs ${d.quantity} ${escapeHtml(d.unit)} (${escapeHtml(humanize(d.diet))})</div>`).join("")}
-        <div class="hud-card-actions" style="margin-top:8px;">
-          <a href="/batches?zone=${encodeURIComponent(user.zone || "")}" data-route-link class="btn primary btn-sm">Zone Batches</a>
-          <a href="/receiver" data-route-link class="btn secondary btn-sm">Receiver Portal</a>
+        <div class="kv-list">
+          ${kvRow("Role", `Receiver · ${sigPill(stText, stDot)}`)}
+          ${kvRow("Zone", escapeHtml(zoneLabel(user.zone, user.region)))}
+          ${kvRow("Claims / Demands", `<span class="tabular-nums">${claims.length} / ${demands.length}</span>`)}
+        </div>
+        <div class="hud-card-actions">
+          <a href="/batches?zone=${encodeURIComponent(user.zone || "")}" data-route-link class="btn primary btn-sm" data-tip="Open batches near receiver">Zone Batches</a>
+          <a href="/receiver" data-route-link class="icon-btn-sm" aria-label="Receiver portal" data-tip="Open Receiver Portal">${UI_ICONS.inspect}</a>
         </div>
       `;
     }
@@ -823,11 +827,11 @@
     const strip = document.getElementById("batchesDemandStrip");
     if (!strip) return;
     if (!openDemands.length) {
-      strip.innerHTML = `<span class="muted">No active demand requests in this locality filter.</span>`;
+      strip.innerHTML = `<span class="muted">No active demands</span>`;
       return;
     }
     strip.innerHTML = openDemands
-      .map((d) => `<span class="demand-tag-chip tabular-nums"><strong>${escapeHtml(d.agency_name)}</strong>: ${d.quantity} ${escapeHtml(d.unit)} · ${escapeHtml(humanize(d.diet))} · ${escapeHtml(zoneLabel(d.zone, d.region))}</span>`)
+      .map((d) => `<span class="demand-tag-chip tabular-nums" data-tip="${escapeHtml(zoneLabel(d.zone, d.region))}"><strong>${escapeHtml(d.agency_name)}</strong> · ${d.quantity} ${escapeHtml(d.unit)} (${escapeHtml(humanize(d.diet))})</span>`)
       .join("");
   }
 
@@ -848,10 +852,7 @@
     });
 
     if (!visible.length) {
-      grid.innerHTML = emptyState(
-        "No surplus batches match these filters",
-        "Try selecting All Batches, clearing filters, or loading [SAMPLE] Demo Scenarios."
-      );
+      grid.innerHTML = emptyState("No matching batches", "Adjust filters or Load Demo.");
       return;
     }
 
@@ -865,63 +866,48 @@
         const claimLocked = Boolean(l.claiming_locked || uw.expired || l.status !== "available");
         const canRace = l.status === "available" && !claimLocked && (simClock.simulationMode || currentUser?.role === "admin");
         const matched = matchingDemandsForBatch(l);
-        const statusCls = l.flagged_unsafe || l.status === "cancelled"
-          ? "status-removed"
-          : l.status === "expired"
-            ? "status-expired"
-            : l.status === "claimed"
-              ? "status-claimed"
-              : uw.level === "critical"
-                ? "urgency-critical"
-                : uw.level === "warning"
-                  ? "urgency-warning"
-                  : "";
         const heldHrs = Math.floor(uw.holdingMins / 60);
         const heldRem = uw.holdingMins % 60;
         const heldText = heldHrs > 0 ? `${heldHrs}h ${heldRem}m` : `${uw.holdingMins}m`;
 
         return `
-          <article class="card batch-card ${statusCls}">
+          <article class="card batch-card">
             <div class="card-top">
               <div>
-                <span class="mono-id muted">#PR-${String(l.id).padStart(3, "0")} · v${l.lock_version || 1}</span>
-                <div>
-                  <a href="/batches/${l.id}" data-route-link class="batch-title-link">${escapeHtml(l.food_name)}</a>
-                </div>
-                <div class="muted tabular-nums">${escapeHtml(l.quantity)} · ${escapeHtml(humanize(l.category || "cooked"))} · ${l.diet === "veg" ? "Veg" : "Non-veg"}</div>
+                <div class="mono-id muted">#PR-${String(l.id).padStart(3, "0")} · v${l.lock_version || 1}</div>
+                <a href="/batches/${l.id}" data-route-link class="batch-title-link">${escapeHtml(l.food_name)}</a>
               </div>
-              <span class="status-badge ${uw.badgeClass}" data-urgency-listing="${l.id}">${escapeHtml(l.audit_status || uw.badgeText)}</span>
+              <span class="status-badge ${uw.badgeClass}" data-urgency-listing="${l.id}"><span class="sig-dot ${uw.dot}"></span>${escapeHtml(l.audit_status || uw.badgeText)}</span>
             </div>
 
             <div class="countdown-bar">
-              <span class="countdown ${cd.urgent ? "urgent" : ""}" data-deadline="${escapeHtml(l.pickup_deadline)}">${l.status === "collected" ? "Collected" : cd.text}</span>
-              <span class="badge ${uw.badgeClass}">${escapeHtml(uw.badgeText)}</span>
+              <span class="countdown ${cd.urgent ? "urgent" : ""}" data-deadline="${escapeHtml(l.pickup_deadline)}">${l.status === "collected" ? "Picked Up" : cd.text}</span>
+              <span class="muted tabular-nums">${escapeHtml(l.quantity)} · ${escapeHtml(humanize(l.category || "cooked"))}</span>
             </div>
 
             <div class="badge-row">
               ${renderListingBadges(l)}
-              ${matched.length ? `<span class="badge emerald">Matches ${matched.length} demand${matched.length > 1 ? "s" : ""}</span>` : ""}
-              ${l.recovery_needed ? `<span class="badge crimson">Needs No-Show Recovery</span>` : ""}
+              ${matched.length ? sigPill(`${matched.length} demand`, "green", "Matches open receiver demand tag", true) : ""}
+              ${l.recovery_needed ? sigPill("Recovery", "crimson", "Missed pickup pending recovery") : ""}
             </div>
 
             ${l.window_caution ? `<div class="window-caution-box">${escapeHtml(l.window_caution)}</div>` : ""}
 
-            <dl class="facts-grid">
-              <div><dt>Donor</dt><dd>${escapeHtml(l.canteen_name)}</dd></div>
-              <div><dt>Locality (Mock)</dt><dd>${escapeHtml(zoneLabel(l.zone, l.region))}</dd></div>
-              <div><dt>Allergens</dt><dd>${l.allergens?.length ? escapeHtml(l.allergens.join(", ")) : "None listed"}</dd></div>
-              <div><dt>Held Since Prep</dt><dd class="tabular-nums">${heldText}</dd></div>
-              <div><dt>Location</dt><dd>${escapeHtml(l.location)}</dd></div>
-              <div><dt>Deadline</dt><dd class="tabular-nums">${fmtDate(l.pickup_deadline)}</dd></div>
-            </dl>
+            <div class="kv-list">
+              ${kvRow("Donor", escapeHtml(l.canteen_name))}
+              ${kvRow("Zone", escapeHtml(zoneLabel(l.zone, l.region)))}
+              ${kvRow("Allergens", l.allergens?.length ? escapeHtml(l.allergens.join(", ")) : "None")}
+              ${kvRow("Held", `<span class="tabular-nums">${heldText}</span>`)}
+              ${kvRow("Location", escapeHtml(l.location))}
+              ${kvRow("Deadline", `<span class="tabular-nums">${fmtDate(l.pickup_deadline)}</span>`)}
+              ${l.latest_claim ? kvRow("Claimed By", `${escapeHtml(l.latest_claim.agency_name)}${l.my_pickup_code ? ` · <span class="pickup-code">${escapeHtml(l.my_pickup_code)}</span>` : ""}`) : ""}
+            </div>
 
-            ${l.latest_claim ? `<div class="muted">Latest claim: <strong>${escapeHtml(l.latest_claim.agency_name)}</strong> (${escapeHtml(humanize(l.latest_claim.status))})${l.my_pickup_code ? ` · Code <span class="pickup-code">${escapeHtml(l.my_pickup_code)}</span>` : ""}</div>` : ""}
-
-            <div class="card-actions" style="margin-top:auto;">
-              <a href="/batches/${l.id}" data-route-link class="btn secondary btn-sm">Inspect Batch</a>
-              ${isAgency && l.status === "available" ? `<button type="button" class="btn primary btn-sm" data-claim-btn="${l.id}" ${claimLocked ? "disabled" : ""} onclick="openClaimModal(${l.id}, this.closest('.batch-card').querySelector('.batch-title-link').textContent, ${l.lock_version || 1})">${claimLocked ? "Locked" : "Claim Food"}</button>` : ""}
-              ${canRace ? `<button type="button" class="btn secondary btn-sm" onclick="simulateCompetingRace(${l.id})">Simulate 2-Agency Race</button>` : ""}
-              ${canFlag ? `<button type="button" class="btn danger-outline btn-sm" onclick="openFlagUnsafeModal(${l.id}, this.closest('.batch-card').querySelector('.batch-title-link').textContent)">Flag Unsafe</button>` : ""}
+            <div class="card-actions" style="margin-top:auto;padding-top:4px;">
+              ${isAgency && l.status === "available" ? `<button type="button" class="btn primary btn-sm" data-claim-btn="${l.id}" ${claimLocked ? "disabled" : ""} onclick="openClaimModal(${l.id}, null, ${l.lock_version || 1})" data-tip="Claim with acceptance checklist">${claimLocked ? "Locked" : "Claim"}</button>` : ""}
+              <a href="/batches/${l.id}" data-route-link class="icon-btn-sm" aria-label="Inspect Batch" data-tip="Inspect lock, recovery & audit">${UI_ICONS.inspect}</a>
+              ${canRace ? `<button type="button" class="icon-btn-sm" aria-label="Simulate Race" data-tip="Simulate 2-Agency Atomic Race" onclick="simulateCompetingRace(${l.id})">${UI_ICONS.race}</button>` : ""}
+              ${canFlag ? `<button type="button" class="icon-btn-sm" aria-label="Flag Unsafe" data-tip="Flag & remove unsafe/spoiled batch" onclick="openFlagUnsafeModal(${l.id})">${UI_ICONS.flag}</button>` : ""}
             </div>
           </article>
         `;
@@ -945,7 +931,7 @@
       rememberListingNames([batch]);
 
       if (titleEl) titleEl.textContent = `#PR-${String(batch.id).padStart(3, "0")} · ${batch.food_name}`;
-      if (subEl) subEl.textContent = `${batch.canteen_name} · ${zoneLabel(batch.zone, batch.region)} (mock) · Lock v${batch.lock_version || 1}`;
+      if (subEl) subEl.textContent = `${batch.canteen_name} · ${zoneLabel(batch.zone, batch.region)} · v${batch.lock_version || 1}`;
 
       const uw = getWindowUrgencyInfo(batch);
       const cd = formatCountdown(batch.pickup_deadline);
@@ -958,175 +944,140 @@
       const evs = auditRes.events || [];
       const isCollected = batch.status === "collected";
       const isClaimed = batch.status === "claimed" || isCollected;
-      const isBadEnd = batch.flagged_unsafe || batch.status === "expired" || batch.status === "cancelled";
 
       container.innerHTML = `
-        <div class="lifecycle-stepper" aria-label="Batch rescue lifecycle">
+        <div class="lifecycle-stepper" aria-label="Batch lifecycle">
           <div class="step-node ${batch.checklist_accepted ? "done" : "active"}">
             <span class="step-num">1</span>
-            <span>Open Window &amp; Checklist</span>
+            <span>Open Window</span>
           </div>
-          <div class="step-node ${isClaimed ? "done" : isBadEnd ? "warn" : "active"}">
+          <div class="step-node ${isClaimed ? "done" : "active"}">
             <span class="step-num">2</span>
-            <span>Atomic Lock (v${batch.lock_version || 1})</span>
+            <span>Lock v${batch.lock_version || 1}</span>
           </div>
-          <div class="step-node ${isCollected ? "done" : batch.status === "claimed" ? "active" : isBadEnd ? "warn" : ""}">
+          <div class="step-node ${isCollected ? "done" : batch.status === "claimed" ? "active" : ""}">
             <span class="step-num">3</span>
-            <span>Receiver Handover Code</span>
+            <span>Handover Code</span>
           </div>
-          <div class="step-node ${isCollected ? "done" : isBadEnd ? "warn" : ""}">
+          <div class="step-node ${isCollected ? "done" : ""}">
             <span class="step-num">4</span>
-            <span>${isCollected ? "Receipt Sealed" : batch.recovery_needed ? "Recovery Needed" : isBadEnd ? "Closed / Removed" : "Audit Seal"}</span>
+            <span>${isCollected ? "Receipt Sealed" : batch.recovery_needed ? "Recovery" : "Audit"}</span>
           </div>
         </div>
 
         <div class="stack-col">
-          <section class="card glass-panel">
+          <section class="card">
             <div class="card-top">
-              <div>
-                <span class="eyebrow-label">Batch Window &amp; Safety Overview</span>
-                <h2>${escapeHtml(batch.food_name)}</h2>
-              </div>
+              <h2>${escapeHtml(batch.food_name)}</h2>
               <div class="card-actions">
-                <span class="status-badge ${uw.badgeClass}">${escapeHtml(batch.audit_status || uw.badgeText)}</span>
+                <span class="status-badge ${uw.badgeClass}"><span class="sig-dot ${uw.dot}"></span>${escapeHtml(batch.audit_status || uw.badgeText)}</span>
                 ${renderListingBadges(batch)}
               </div>
             </div>
-            ${batch.photo_url ? `<img class="listing-photo" src="${escapeHtml(batch.photo_url)}" alt="${escapeHtml(batch.food_name)}" style="margin-bottom:12px;" />` : ""}
-            ${batch.window_caution ? `<div class="window-caution-box" style="margin-bottom:10px;">${escapeHtml(batch.window_caution)}</div>` : ""}
-            ${batch.safety_badge === "not_verified" ? `<div class="window-caution-box" style="margin-bottom:10px;"><strong>Safety not verified:</strong> ${(batch.safety_reasons || []).map(humanize).join(", ")}. Plate Relay never certifies food safety.</div>` : ""}
-            <dl class="facts-grid">
-              <div><dt>Quantity</dt><dd class="tabular-nums">${escapeHtml(batch.quantity)}</dd></div>
-              <div><dt>Category / Diet</dt><dd>${escapeHtml(humanize(batch.category))} · ${batch.diet === "veg" ? "Veg" : "Non-veg"}</dd></div>
-              <div><dt>Donor</dt><dd>${escapeHtml(batch.canteen_name)}</dd></div>
-              <div><dt>Pickup Location</dt><dd>${escapeHtml(batch.location)}</dd></div>
-              <div><dt>Prepared At</dt><dd class="tabular-nums">${fmtDate(batch.prepared_at)}</dd></div>
-              <div><dt>Pickup Window</dt><dd class="tabular-nums">${fmtDate(batch.pickup_start)} &rarr; ${fmtDate(batch.pickup_deadline)}</dd></div>
-              <div><dt>Hard Expiry</dt><dd class="tabular-nums">${fmtDate(batch.expires_at)}</dd></div>
-              <div><dt>Countdown</dt><dd class="countdown ${cd.urgent ? "urgent" : ""}" data-deadline="${escapeHtml(batch.pickup_deadline)}">${batch.status === "collected" ? "Collected" : cd.text}</dd></div>
-              <div><dt>Allergens</dt><dd>${batch.allergens?.length ? escapeHtml(batch.allergens.join(", ")) : "None listed"}</dd></div>
-              <div><dt>Safety Checklist</dt><dd>${batch.checklist_accepted ? "Donor self-checklist ticked" : "Not ticked"}</dd></div>
-            </dl>
+            ${batch.photo_url ? `<img class="listing-photo" src="${escapeHtml(batch.photo_url)}" alt="${escapeHtml(batch.food_name)}" style="margin-bottom:10px;" />` : ""}
+            ${batch.window_caution ? `<div class="window-caution-box" style="margin-bottom:8px;">${escapeHtml(batch.window_caution)}</div>` : ""}
+            <div class="kv-list">
+              ${kvRow("Quantity", `<span class="tabular-nums">${escapeHtml(batch.quantity)}</span>`)}
+              ${kvRow("Type", `${escapeHtml(humanize(batch.category))} · ${batch.diet === "veg" ? "Veg" : "Non-veg"}`)}
+              ${kvRow("Donor", escapeHtml(batch.canteen_name))}
+              ${kvRow("Location", escapeHtml(batch.location))}
+              ${kvRow("Prepared", `<span class="tabular-nums">${fmtDate(batch.prepared_at)}</span>`)}
+              ${kvRow("Pickup Window", `<span class="tabular-nums">${fmtDate(batch.pickup_start)} &rarr; ${fmtDate(batch.pickup_deadline)}</span>`)}
+              ${kvRow("Hard Expiry", `<span class="tabular-nums">${fmtDate(batch.expires_at)}</span>`)}
+              ${kvRow("Countdown", `<span class="countdown ${cd.urgent ? "urgent" : ""}" data-deadline="${escapeHtml(batch.pickup_deadline)}">${isCollected ? "Picked Up" : cd.text}</span>`)}
+              ${kvRow("Allergens", batch.allergens?.length ? escapeHtml(batch.allergens.join(", ")) : "None")}
+              ${kvRow("Checklist", batch.checklist_accepted ? "Ticked (not inspected)" : "Not ticked")}
+            </div>
           </section>
 
-          <!-- Missed-Pickup Recovery Controls -->
           <section class="card">
             <div class="card-top">
-              <div>
-                <span class="eyebrow-label">Feature 8 · Missed-Pickup Recovery</span>
-                <h3>No-Show Recovery &amp; Relist Controls</h3>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <h3>No-Show Recovery</h3>
+                <button type="button" class="icon-btn-sm" aria-label="Recovery buffer info" data-tip="Relisting permitted only if >=15m buffer remains before hard expiry (max 3 relists).">?</button>
               </div>
-              <span class="status-badge neutral tabular-nums">Relisted ${batch.relist_count || 0} / 3</span>
+              ${sigPill(`Relist ${batch.relist_count || 0}/3`, rec.can_relist ? "green" : "amber")}
             </div>
-            <div class="buffer-meter ${rec.can_relist ? "ok" : "bad"}">
-              <div><strong>Safe Buffer Check:</strong> <span class="tabular-nums">${rec.remaining_buffer_minutes ?? 0}m</span> remaining before hard expiry (${fmtDate(batch.expires_at)}). Minimum required to relist: 15m.</div>
+            <div class="buffer-meter">
+              ${kvRow("Remaining Buffer", `<strong class="tabular-nums">${rec.remaining_buffer_minutes ?? 0}m</strong>`)}
               ${rec.block_reason ? `<div class="muted" style="margin-top:4px;">${escapeHtml(rec.block_reason)}</div>` : ""}
             </div>
             ${canRecover ? `
-              <div class="stack" style="margin-top:10px;">
-                <label>Recovery Reason / Note
-                  <input type="text" id="inspectorRecoveryReason" value="${escapeHtml(rec.can_relist ? "No-show recovery; reopening remaining window" : (rec.block_reason || "No safe buffer left"))}" />
-                </label>
+              <div class="stack" style="margin-top:8px;">
+                <input type="text" id="inspectorRecoveryReason" value="${escapeHtml(rec.can_relist ? "No-show recovery; reopening" : (rec.block_reason || "Expired past safe buffer"))}" />
                 <div class="card-actions">
-                  ${rec.can_relist ? `<button type="button" class="btn emerald" onclick="recoverBatchFromInspector(${batch.id}, 'relist')">Relist as OPEN</button>` : ""}
-                  <button type="button" class="btn danger" onclick="recoverBatchFromInspector(${batch.id}, 'expire')">Mark EXPIRED</button>
+                  ${rec.can_relist ? `<button type="button" class="btn primary btn-sm" onclick="recoverBatchFromInspector(${batch.id}, 'relist')">Relist OPEN</button>` : ""}
+                  <button type="button" class="btn secondary btn-sm" onclick="recoverBatchFromInspector(${batch.id}, 'expire')">Mark Expired</button>
                 </div>
               </div>
-            ` : `<p class="muted" style="margin-top:8px;">Recovery controls activate when a claimed batch passes pickup deadline without handover (for Donor owner or Admin).${batch.last_recovery_reason ? ` Last note: ${escapeHtml(batch.last_recovery_reason)}` : ""}</p>`}
+            ` : ""}
           </section>
         </div>
 
         <div class="stack-col">
-          <!-- Atomic Claim Lock Card -->
           <section class="card">
             <div class="card-top">
-              <div>
-                <span class="eyebrow-label">Feature 6 · Atomic Concurrency Lock</span>
-                <h3>Atomic Lock Status</h3>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <h3>Atomic Lock</h3>
+                <button type="button" class="icon-btn-sm" aria-label="Lock explanation" data-tip="Optimistic lock_version + SQLite unique active-claim index guarantee only one agency wins concurrent claims.">?</button>
               </div>
-              <span class="status-badge neutral mono-id">Lock v${batch.lock_version || 1}</span>
+              <span class="status-badge mono-id">v${batch.lock_version || 1}</span>
             </div>
             <div class="lock-meter">
-              <div><strong>Audit Status:</strong> <span class="transition-pill">${escapeHtml(batch.audit_status)}</span></div>
-              <div><strong>Enforcement Guard:</strong> Single conditional UPDATE + SQLite unique active-claim index (only 1 winner).</div>
-              ${batch.latest_claim ? `<div><strong>Latest Claim:</strong> ${escapeHtml(batch.latest_claim.agency_name)} (${escapeHtml(humanize(batch.latest_claim.status))}) at <span class="tabular-nums">${fmtDate(batch.latest_claim.created_at)}</span></div>` : `<div><strong>Claim State:</strong> Unclaimed — lock open to verified receivers.</div>`}
-              ${batch.my_pickup_code ? `<div><strong>Your Private Handover Code:</strong> <span class="pickup-code">${escapeHtml(batch.my_pickup_code)}</span></div>` : ""}
+              ${kvRow("State", `<span class="transition-pill">${escapeHtml(batch.audit_status)}</span>`)}
+              ${batch.latest_claim ? kvRow("Holder", `${escapeHtml(batch.latest_claim.agency_name)} (${escapeHtml(humanize(batch.latest_claim.status))})`) : kvRow("Holder", "Unclaimed")}
+              ${batch.my_pickup_code ? kvRow("Your Code", `<span class="pickup-code">${escapeHtml(batch.my_pickup_code)}</span>`) : ""}
             </div>
-            ${batch.status === "available" && !claimLocked ? `
-              <div class="card-actions" style="margin-top:10px;">
-                <button type="button" class="btn secondary btn-sm" onclick="simulateCompetingRace(${batch.id})">Simulate 2-Agency Race</button>
-              </div>
-            ` : ""}
-            ${batch.status === "collected" ? `
-              <div class="card-actions" style="margin-top:10px;">
-                <button type="button" class="btn primary btn-sm" onclick="openReceiptModal(${batch.id})">View / Print Handover Receipt</button>
-              </div>
-            ` : ""}
+            <div class="card-actions" style="margin-top:8px;">
+              ${batch.status === "available" && !claimLocked ? `<button type="button" class="btn secondary btn-sm" data-tip="Simulate 2 competing agencies racing" onclick="simulateCompetingRace(${batch.id})">${UI_ICONS.race} <span>Simulate Race</span></button>` : ""}
+              ${isCollected ? `<button type="button" class="btn primary btn-sm" data-tip="Open handover receipt" onclick="openReceiptModal(${batch.id})">${UI_ICONS.receipt} <span>Receipt</span></button>` : ""}
+            </div>
           </section>
 
-          <!-- Pre-Pickup Acceptance Checklist & Role Actions -->
           <section class="card">
-            <div class="card-top">
-              <div>
-                <span class="eyebrow-label">Feature 5 · Role Handover Controls</span>
-                <h3>Pre-Pickup Acceptance &amp; Actions</h3>
-              </div>
-            </div>
+            <div class="card-top"><h3>Role Actions</h3></div>
             ${isAgency && batch.status === "available" && !claimLocked ? `
               <div class="checklist-fieldset">
-                <legend>Pre-Pickup Acceptance Checklist (All 3 required)</legend>
-                <label class="checkbox-line"><input type="checkbox" class="inspector-claim-check" /> Confirm pickup arrival before <span class="tabular-nums">${fmtDate(batch.pickup_deadline)}</span>.</label>
-                <label class="checkbox-line"><input type="checkbox" class="inspector-claim-check" /> Clean insulated food-safe containers ready for transport.</label>
-                <label class="checkbox-line"><input type="checkbox" class="inspector-claim-check" /> Acknowledge Plate Relay does not certify food safety.</label>
+                <legend>Acceptance Checklist</legend>
+                <label class="checkbox-line"><input type="checkbox" class="inspector-claim-check" /> Arrive before <span class="tabular-nums">${fmtDate(batch.pickup_deadline)}</span>.</label>
+                <label class="checkbox-line"><input type="checkbox" class="inspector-claim-check" /> Clean insulated transport ready.</label>
+                <label class="checkbox-line"><input type="checkbox" class="inspector-claim-check" /> Not food-safety certified.</label>
               </div>
-              <button type="button" id="inspectorClaimBtn" class="btn primary btn-lg" style="margin-top:10px;" disabled onclick="submitInspectorClaim(${batch.id}, ${batch.lock_version || 1})">Confirm Atomic Claim (Lock v${batch.lock_version || 1})</button>
+              <button type="button" id="inspectorClaimBtn" class="btn primary btn-lg" style="margin-top:10px;" disabled onclick="submitInspectorClaim(${batch.id}, ${batch.lock_version || 1})">Confirm Claim (v${batch.lock_version || 1})</button>
             ` : ""}
 
             ${isAgency && batch.latest_claim?.agency_id === currentUser?.id && batch.latest_claim?.status === "active" ? `
               <div class="card-actions">
-                <button type="button" class="btn danger" onclick="openReleaseModal(${batch.id})">Release Active Claim</button>
+                <button type="button" class="btn secondary btn-sm" onclick="openReleaseModal(${batch.id})">Release Claim</button>
               </div>
             ` : ""}
 
             ${isOwner && batch.status === "claimed" ? `
               <div class="stack">
-                <label>Confirm Handover with Receiver's 4-Digit Code
+                <label>4-Digit Receiver Code
                   <input type="text" id="inspectorPickupCode" maxlength="4" inputmode="numeric" class="mono-input tabular-nums" placeholder="0000" />
                 </label>
                 <div class="card-actions">
-                  <button type="button" class="btn emerald" onclick="confirmInspectorPickup(${batch.id})">Confirm Handover Pickup</button>
-                  <button type="button" class="btn danger" onclick="openMissedModal(${batch.id})">Mark No-Show / Missed</button>
+                  <button type="button" class="btn primary btn-sm" onclick="confirmInspectorPickup(${batch.id})">Confirm Pickup</button>
+                  <button type="button" class="btn secondary btn-sm" onclick="openMissedModal(${batch.id})" data-tip="Mark receiver no-show">${UI_ICONS.missed} <span>Missed</span></button>
                 </div>
               </div>
             ` : ""}
 
-            ${isOwner && batch.status === "available" ? `
-              <div class="card-actions" style="margin-top:8px;">
-                <button type="button" class="btn secondary btn-sm" onclick="cancelListing(${batch.id})">Cancel Unclaimed Listing</button>
-              </div>
-            ` : ""}
-
-            ${(isOwner || isAdmin) && ["available", "claimed"].includes(batch.status) && !batch.flagged_unsafe ? `
-              <div class="card-actions" style="margin-top:8px;">
-                <button type="button" class="btn danger-outline btn-sm" onclick="openFlagUnsafeModal(${batch.id})">Flag &amp; Remove Unsafe / Spoiled</button>
-              </div>
-            ` : ""}
-
-            ${!isAgency && !isOwner && !isAdmin ? `<p class="muted">Switch demo user to Donor or Verified Receiver to trigger role actions.</p>` : ""}
+            <div class="card-actions" style="margin-top:8px;">
+              ${isOwner && batch.status === "available" ? `<button type="button" class="icon-btn-sm" aria-label="Cancel Listing" data-tip="Cancel unclaimed batch" onclick="cancelListing(${batch.id})">${UI_ICONS.cancel}</button>` : ""}
+              ${(isOwner || isAdmin) && ["available", "claimed"].includes(batch.status) && !batch.flagged_unsafe ? `<button type="button" class="icon-btn-sm" aria-label="Flag Unsafe" data-tip="Flag & remove unsafe/spoiled batch" onclick="openFlagUnsafeModal(${batch.id})">${UI_ICONS.flag}</button>` : ""}
+            </div>
           </section>
         </div>
 
-        <!-- Per-Batch Audit Timeline -->
         <section class="card inspector-full">
           <div class="card-top">
-            <div>
-              <span class="eyebrow-label">Feature 9 · Append-Only Audit Log</span>
-              <h3>Batch Transition Timeline</h3>
-            </div>
-            <a href="/audit" data-route-link class="btn secondary btn-sm">Full Audit Console</a>
+            <h3>Batch Transitions</h3>
+            <a href="/audit" data-route-link class="icon-btn-sm" aria-label="Open Audit Console" data-tip="Full append-only audit log">${UI_ICONS.receipt}</a>
           </div>
           <div class="stack">
-            ${evs.length ? evs.map(renderAuditEventRow).join("") : emptyState("No audit transitions recorded for this batch")}
+            ${evs.length ? evs.map(renderAuditEventRow).join("") : emptyState("No transitions recorded")}
           </div>
         </section>
       `;
@@ -1233,20 +1184,20 @@
       listEl.innerHTML = rows.map((row) => `
         <div class="row-card">
           <div>
-            <a href="/batches/${row.id}" data-route-link class="batch-title-link" style="font-size:0.92rem;">#PR-${String(row.id).padStart(3, "0")} · ${escapeHtml(row.food_name)}</a>
-            <div class="muted tabular-nums">${escapeHtml(row.quantity)} · ${escapeHtml(humanize(row.status))} · until ${fmtDate(row.pickup_deadline)}</div>
-            <div class="badge-row">${renderListingBadges(row)} ${row.claimed_by_name ? `<span class="badge neutral">Claimed by ${escapeHtml(row.claimed_by_name)}</span>` : ""}</div>
+            <a href="/batches/${row.id}" data-route-link class="batch-title-link" style="font-size:0.9rem;">#PR-${String(row.id).padStart(3, "0")} · ${escapeHtml(row.food_name)}</a>
+            <div class="muted tabular-nums">${escapeHtml(row.quantity)} · ${escapeHtml(humanize(row.status))} · ${fmtDate(row.pickup_deadline)}</div>
+            <div class="badge-row">${renderListingBadges(row)} ${row.claimed_by_name ? sigPill(row.claimed_by_name, "green") : ""}</div>
           </div>
           <div class="card-actions">
             ${row.pickup_code && row.claim_status === "active" ? `<span class="pickup-code">${escapeHtml(row.pickup_code)}</span>` : ""}
             ${currentUser.role === "canteen" && currentUser.id === row.canteen_id && row.status === "claimed" ? `
-              <button type="button" class="btn emerald btn-sm" onclick="openPickupCodeModal(${row.id})">Confirm Pickup</button>
-              <button type="button" class="btn danger btn-sm" onclick="openMissedModal(${row.id})">Missed</button>
+              <button type="button" class="btn primary btn-sm" onclick="openPickupCodeModal(${row.id})">Confirm</button>
+              <button type="button" class="icon-btn-sm" aria-label="Mark Missed" data-tip="Mark missed pickup" onclick="openMissedModal(${row.id})">${UI_ICONS.missed}</button>
             ` : ""}
             ${(currentUser.role === "admin" || currentUser.id === row.canteen_id) && ["available", "claimed"].includes(row.status) && !row.flagged_unsafe ? `
-              <button type="button" class="btn danger-outline btn-sm" onclick="openFlagUnsafeModal(${row.id})">Flag Unsafe</button>
+              <button type="button" class="icon-btn-sm" aria-label="Flag Unsafe" data-tip="Flag & remove unsafe batch" onclick="openFlagUnsafeModal(${row.id})">${UI_ICONS.flag}</button>
             ` : ""}
-            ${row.status === "collected" ? `<button type="button" class="btn secondary btn-sm" onclick="openReceiptModal(${row.id})">Receipt</button>` : ""}
+            ${row.status === "collected" ? `<button type="button" class="icon-btn-sm" aria-label="View Receipt" data-tip="Handover Receipt" onclick="openReceiptModal(${row.id})">${UI_ICONS.receipt}</button>` : ""}
           </div>
         </div>
       `).join("");
@@ -1318,21 +1269,21 @@
         return `
           <div class="row-card">
             <div>
-              <a href="/batches/${c.listing_id}" data-route-link class="batch-title-link" style="font-size:0.92rem;">${escapeHtml(listingLabel(c.listing_id))}</a>
-              <div class="muted">Claim status: <strong>${escapeHtml(humanize(c.status))}</strong> · ${escapeHtml(userName(c.agency_id) || "Agency")}${c.reason ? ` · ${escapeHtml(c.reason)}` : ""}</div>
+              <a href="/batches/${c.listing_id}" data-route-link class="batch-title-link" style="font-size:0.9rem;">${escapeHtml(listingLabel(c.listing_id))}</a>
+              <div class="muted">${escapeHtml(humanize(c.status))} · ${escapeHtml(userName(c.agency_id) || "Agency")}</div>
             </div>
             <div class="card-actions">
-              ${c.pickup_code ? `<span class="pickup-code" title="Show this code at handover">${escapeHtml(c.pickup_code)}</span>` : ""}
-              ${c.status === "collected" ? `<button type="button" class="btn secondary btn-sm" onclick="openReceiptModal(${c.listing_id})">Handover Receipt</button>` : ""}
+              ${c.pickup_code ? `<span class="pickup-code" data-tip="Handover code">${escapeHtml(c.pickup_code)}</span>` : ""}
+              ${c.status === "collected" ? `<button type="button" class="icon-btn-sm" aria-label="Receipt" data-tip="Handover Receipt" onclick="openReceiptModal(${c.listing_id})">${UI_ICONS.receipt}</button>` : ""}
               ${c.status === "active" && isAgency ? `<button type="button" class="btn secondary btn-sm" onclick="openReleaseModal(${c.listing_id})">Release</button>` : ""}
               ${c.status === "active" && isCanteen ? `
-                <button type="button" class="btn emerald btn-sm" onclick="openPickupCodeModal(${c.listing_id})">Confirm Pickup</button>
-                <button type="button" class="btn danger btn-sm" onclick="openMissedModal(${c.listing_id})">Mark Missed</button>
+                <button type="button" class="btn primary btn-sm" onclick="openPickupCodeModal(${c.listing_id})">Confirm</button>
+                <button type="button" class="icon-btn-sm" aria-label="Missed" data-tip="Mark missed" onclick="openMissedModal(${c.listing_id})">${UI_ICONS.missed}</button>
               ` : ""}
             </div>
           </div>
         `;
-      }).join("") : emptyState("No claims yet", "Claim surplus food from Batches to receive a handover code.");
+      }).join("") : emptyState("No claims yet");
 
       eventsEl.innerHTML = events.length ? events.slice(0, 20).map((ev) => `
         <div class="row-card">
@@ -1376,8 +1327,8 @@
       form.elements.registration_number.value = p.registration_number || "";
       form.elements.contact_person.value = p.contact_person || "";
       form.elements.address.value = p.address || "";
-      badge.textContent = humanize(p.status);
-      badge.className = `status-badge ${p.status === "verified" ? "emerald" : p.status === "rejected" ? "crimson" : "amber"}`;
+      badge.innerHTML = `<span class="sig-dot ${p.status === "verified" ? "green" : p.status === "rejected" ? "crimson" : "amber"}"></span>${escapeHtml(humanize(p.status))}`;
+      badge.className = `status-badge ${p.status === "verified" ? "active-green" : ""}`;
       if (p.status === "rejected" && p.rejection_reason) {
         rejBox.textContent = `Rejected: ${p.rejection_reason}`;
         rejBox.classList.remove("hidden");
@@ -1385,8 +1336,8 @@
     } catch (err) {
       if (err.status === 404) {
         form.reset();
-        badge.textContent = "Not submitted";
-        badge.className = "status-badge amber";
+        badge.innerHTML = `<span class="sig-dot amber"></span>Not submitted`;
+        badge.className = "status-badge";
       } else {
         errBox.textContent = friendlyError(err);
         errBox.classList.remove("hidden");
@@ -1427,15 +1378,15 @@
     if (!el) return;
     el.innerHTML = users.map((u) => `
       <div class="row-card">
-        <div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
           <strong>${escapeHtml(u.name)}</strong>
-          <span class="badge neutral">${escapeHtml(humanize(u.role))}</span>
-          <span class="badge ${u.approved ? "emerald" : "amber"}">${u.approved ? "Approved" : "Pending"}</span>
-          ${u.blocked ? `<span class="badge crimson">Blocked</span>` : ""}
+          ${sigPill(humanize(u.role), "green")}
+          ${sigPill(u.approved ? "Approved" : "Pending", u.approved ? "green" : "amber", "", u.approved)}
+          ${u.blocked ? sigPill("Blocked", "crimson") : ""}
         </div>
         <div class="card-actions">
           ${!u.approved ? `<button type="button" class="btn primary btn-sm" onclick="approveUser(${u.id})">Approve</button>` : ""}
-          ${!u.blocked ? `<button type="button" class="btn danger btn-sm" onclick="blockUser(${u.id})">Block</button>` : `<button type="button" class="btn secondary btn-sm" onclick="unblockUser(${u.id})">Unblock</button>`}
+          ${!u.blocked ? `<button type="button" class="btn secondary btn-sm" onclick="blockUser(${u.id})">Block</button>` : `<button type="button" class="btn secondary btn-sm" onclick="unblockUser(${u.id})">Unblock</button>`}
         </div>
       </div>
     `).join("");
@@ -1445,7 +1396,7 @@
     const el = document.getElementById("adminProfilesList");
     if (!el) return;
     if (!currentUser || currentUser.role !== "admin") {
-      el.innerHTML = emptyState("Admin review only", "Switch demo user to Admin to verify/reject partner profiles.");
+      el.innerHTML = emptyState("Admin review only");
       return;
     }
     try {
@@ -1454,17 +1405,16 @@
         <div class="row-card">
           <div>
             <strong>${escapeHtml(p.org_name)}</strong>
-            <span class="badge neutral">${escapeHtml(humanize(p.role))}</span>
-            <span class="badge ${p.status === "verified" ? "emerald" : p.status === "rejected" ? "crimson" : "amber"}">${escapeHtml(humanize(p.status))}</span>
-            <div class="muted">${escapeHtml(p.registration_type)}: <span class="mono-id">${escapeHtml(p.registration_number)}</span> · ${escapeHtml(p.contact_person)}</div>
-            <div class="muted">${escapeHtml(p.address)}${p.rejection_reason ? ` · Rejected: ${escapeHtml(p.rejection_reason)}` : ""}</div>
+            ${sigPill(humanize(p.role), "green")}
+            ${sigPill(humanize(p.status), p.status === "verified" ? "green" : p.status === "rejected" ? "crimson" : "amber", "", p.status === "verified")}
+            <div class="muted">${escapeHtml(p.registration_type)}: <span class="mono-id">${escapeHtml(p.registration_number)}</span></div>
           </div>
           <div class="card-actions">
-            ${p.status !== "verified" ? `<button type="button" class="btn emerald btn-sm" onclick="verifyProfile(${p.user_id})">Verify</button>` : ""}
-            ${p.status !== "rejected" ? `<button type="button" class="btn danger btn-sm" onclick="openRejectProfileModal(${p.user_id})">Reject</button>` : ""}
+            ${p.status !== "verified" ? `<button type="button" class="btn primary btn-sm" onclick="verifyProfile(${p.user_id})">Verify</button>` : ""}
+            ${p.status !== "rejected" ? `<button type="button" class="btn secondary btn-sm" onclick="openRejectProfileModal(${p.user_id})">Reject</button>` : ""}
           </div>
         </div>
-      `).join("") : emptyState("No profiles waiting for review");
+      `).join("") : emptyState("No profiles waiting");
     } catch (err) {
       el.innerHTML = errorState(err, "verification queue");
     }
@@ -1506,31 +1456,30 @@
       const pending = data.pending || [];
       const resolved = data.resolved || [];
       if (countPill) {
-        countPill.textContent = `${pending.length} pending`;
-        countPill.className = `status-badge ${pending.length ? "crimson" : "emerald"}`;
+        countPill.innerHTML = `<span class="sig-dot ${pending.length ? "crimson" : "green"}"></span>${pending.length} pending`;
+        countPill.className = `status-badge ${pending.length === 0 ? "active-green" : ""}`;
       }
       pendingEl.innerHTML = pending.length ? pending.map((item) => {
         const defaultReason = item.can_relist
-          ? `No-show by ${item.missed_claim.agency_name}; relisting open window`
-          : (item.block_reason || "No safe buffer remaining before hard expiry");
+          ? `No-show recovery`
+          : (item.block_reason || "Expired past safe buffer");
         return `
           <div class="row-card" style="flex-direction:column;align-items:stretch;">
             <div class="card-top" style="margin-bottom:4px;">
               <div>
-                <a href="/batches/${item.listing_id}" data-route-link class="batch-title-link" style="font-size:0.94rem;">#PR-${String(item.listing_id).padStart(3, "0")} · ${escapeHtml(item.food_name)}</a>
-                <div class="muted">${escapeHtml(item.canteen_name)} · Missed by ${escapeHtml(item.missed_claim.agency_name)}</div>
+                <a href="/batches/${item.listing_id}" data-route-link class="batch-title-link" style="font-size:0.9rem;">#PR-${String(item.listing_id).padStart(3, "0")} · ${escapeHtml(item.food_name)}</a>
+                <div class="muted">${escapeHtml(item.canteen_name)} · ${escapeHtml(item.missed_claim.agency_name)}</div>
               </div>
-              <span class="status-badge ${item.can_relist ? "emerald" : "crimson"} tabular-nums">${item.remaining_buffer_minutes}m buffer</span>
+              ${sigPill(`${item.remaining_buffer_minutes}m buffer`, item.can_relist ? "green" : "crimson")}
             </div>
-            <div class="muted tabular-nums">Window ended: ${fmtDate(item.pickup_deadline)} · Hard expiry: ${fmtDate(item.expires_at)} · Relisted ${item.relist_count}/${data.max_relist_count}</div>
             <div class="card-actions">
-              <input type="text" id="recReason-${item.listing_id}" value="${escapeHtml(defaultReason)}" style="flex:1;min-width:200px;" />
-              ${item.can_relist ? `<button type="button" class="btn emerald btn-sm" onclick="recoverBatch(${item.listing_id}, 'relist')">Relist OPEN</button>` : ""}
-              <button type="button" class="btn danger btn-sm" onclick="recoverBatch(${item.listing_id}, 'expire')">Mark EXPIRED</button>
+              <input type="text" id="recReason-${item.listing_id}" value="${escapeHtml(defaultReason)}" style="flex:1;min-width:180px;" />
+              ${item.can_relist ? `<button type="button" class="btn primary btn-sm" onclick="recoverBatch(${item.listing_id}, 'relist')">Relist</button>` : ""}
+              <button type="button" class="btn secondary btn-sm" onclick="recoverBatch(${item.listing_id}, 'expire')">Expire</button>
             </div>
           </div>
         `;
-      }).join("") : emptyState("No pending missed pickups", "Claims past pickup_window_end without handover appear here.");
+      }).join("") : emptyState("No pending missed pickups");
 
       resolvedEl.innerHTML = resolved.length ? resolved.map((item) => `
         <div class="row-card">
@@ -1570,22 +1519,21 @@
     return `
       <div class="row-card">
         <div>
-          <div class="badge-row" style="margin-top:0;margin-bottom:4px;">
+          <div class="badge-row" style="margin-top:0;margin-bottom:3px;">
             <span class="mono-id muted">#EV-${String(ev.id).padStart(3, "0")}</span>
-            <span class="badge neutral">${escapeHtml(humanize(ev.type))}</span>
             <span class="transition-pill">${escapeHtml(transition)}</span>
-            ${ev.is_sample ? `<span class="badge sample-tag">Sample / Mock Data</span>` : ""}
+            ${ev.is_sample ? sigPill("Sample", "green") : ""}
           </div>
           <div>
             ${ev.listing_id != null
-              ? `<a href="/batches/${ev.listing_id}" data-route-link class="batch-title-link" style="font-size:0.92rem;">#PR-${String(ev.listing_id).padStart(3, "0")} · ${escapeHtml(ev.food_name || listingLabel(ev.listing_id))}</a>`
-              : `<strong>Account Governance Event</strong>`}
+              ? `<a href="/batches/${ev.listing_id}" data-route-link class="batch-title-link" style="font-size:0.9rem;">#PR-${String(ev.listing_id).padStart(3, "0")} · ${escapeHtml(ev.food_name || listingLabel(ev.listing_id))}</a>`
+              : `<strong>Account Event</strong>`}
           </div>
-          <div class="muted">By <strong>${escapeHtml(ev.actor_name || "System")}</strong>${ev.actor_role ? ` (${escapeHtml(humanize(ev.actor_role))})` : ""}${ev.reason ? ` · ${escapeHtml(ev.reason)}` : ""}</div>
+          <div class="muted">${escapeHtml(ev.actor_name || "System")}${ev.reason ? ` · ${escapeHtml(ev.reason)}` : ""}</div>
         </div>
         <div style="text-align:right;">
           <div class="muted tabular-nums">${fmtClockIST(ev.created_at)}</div>
-          <span class="hash-chip" title="${escapeHtml(ev.entry_hash || "Legacy pre-chain entry")}">${ev.entry_hash ? `SHA256:${ev.entry_hash.slice(0, 8)}` : "Legacy"}</span>
+          <span class="hash-chip" data-tip="${escapeHtml(ev.entry_hash || "Legacy")}">${ev.entry_hash ? `SHA:${ev.entry_hash.slice(0, 8)}` : "Legacy"}</span>
         </div>
       </div>
     `;
@@ -1668,15 +1616,14 @@
         <div class="row-card">
           <div>
             <strong class="mono-id">${escapeHtml(r.receipt_id)}</strong> · <strong>${escapeHtml(r.batch.food_name)}</strong>
-            ${r.is_sample ? `<span class="badge sample-tag">Sample / Mock Data</span>` : ""}
-            <div class="muted tabular-nums">${escapeHtml(r.donor.label)} &rarr; ${escapeHtml(r.receiver.label)} · ${escapeHtml(r.batch.quantity)} · Collected ${fmtDate(r.handover.collected_at || r.generated_at)}</div>
-            <div class="muted">Donor self-checklist: ${r.safety_checklist.checklist_accepted ? "Confirmed (not food-safety certification)" : "No"}</div>
+            ${r.is_sample ? sigPill("Sample", "green") : ""}
+            <div class="muted tabular-nums">${escapeHtml(r.donor.label)} &rarr; ${escapeHtml(r.receiver.label)} · ${escapeHtml(r.batch.quantity)} · ${fmtDate(r.handover.collected_at || r.generated_at)}</div>
           </div>
           <div class="card-actions">
             <span class="pickup-code">${escapeHtml(r.handover.handover_code)}</span>
-            <button type="button" class="btn primary btn-sm" onclick="openReceiptModal(${r.batch.listing_id})">View / Print</button>
-            <button type="button" class="btn secondary btn-sm" onclick="downloadReceipt(${r.batch.listing_id}, 'json')">JSON</button>
-            <button type="button" class="btn secondary btn-sm" onclick="downloadReceipt(${r.batch.listing_id}, 'text')">TXT</button>
+            <button type="button" class="icon-btn-sm" aria-label="View Receipt" data-tip="View / Print Handover Receipt" onclick="openReceiptModal(${r.batch.listing_id})">${UI_ICONS.receipt}</button>
+            <button type="button" class="btn secondary btn-sm" onclick="downloadReceipt(${r.batch.listing_id}, 'json')" data-tip="Export JSON receipt">JSON</button>
+            <button type="button" class="btn secondary btn-sm" onclick="downloadReceipt(${r.batch.listing_id}, 'text')" data-tip="Export text receipt">TXT</button>
           </div>
         </div>
       `).join("");
@@ -1948,7 +1895,7 @@
         const uw = getWindowUrgencyInfo(l);
         const badgeEl = document.querySelector(`[data-urgency-listing="${l.id}"]`);
         if (badgeEl) {
-          badgeEl.textContent = l.status === "collected" ? "PICKED_UP" : uw.badgeText;
+          badgeEl.innerHTML = `<span class="sig-dot ${uw.dot}"></span>${escapeHtml(l.status === "collected" ? "Picked Up" : (l.audit_status || uw.badgeText))}`;
           badgeEl.className = `status-badge ${uw.badgeClass}`;
         }
         const btnEl = document.querySelector(`[data-claim-btn="${l.id}"]`);
