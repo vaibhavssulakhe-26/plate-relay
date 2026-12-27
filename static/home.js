@@ -86,20 +86,15 @@
   }
 
   function loadImpact() {
-    return Promise.allSettled([loadJson("/api/users"), loadJson("/api/stats")]).then(function (results) {
-      var usersResult = results[0];
+    return Promise.allSettled([loadJson("/api/directory-counts"), loadJson("/api/stats")]).then(function (results) {
+      var countsResult = results[0];
       var statsResult = results[1];
       var liveSources = 0;
 
-      if (usersResult.status === "fulfilled") {
-        var users = Array.isArray(usersResult.value) ? usersResult.value : [];
-        function countRole(role) {
-          return users.filter(function (user) {
-            return user.role === role && user.approved && !user.blocked;
-          }).length;
-        }
-        if (ngoCount) ngoCount.textContent = format(countRole("agency"));
-        if (canteenCount) canteenCount.textContent = format(countRole("canteen"));
+      if (countsResult.status === "fulfilled") {
+        var users = (countsResult.value && countsResult.value.users) || {};
+        if (ngoCount) ngoCount.textContent = format(users.agency || 0);
+        if (canteenCount) canteenCount.textContent = format(users.canteen || 0);
         if (ngoChip) ngoChip.textContent = "Live";
         if (canteenChip) canteenChip.textContent = "Live";
         liveSources += 1;

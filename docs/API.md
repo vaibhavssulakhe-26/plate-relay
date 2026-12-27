@@ -2,8 +2,7 @@
 
 Base URL: `http://localhost:5000`. All `/api/*` responses are JSON.
 
-**Demo auth only:** send `X-User-Id: <id>` to act as a user. This is role
-switching for the demo, not real authentication. Get ids from `GET /api/users`.
+**Real auth is the default.** Send the session cookie automatically; state-changing requests need `X-CSRF-Token` from `GET /api/me` or login. `POST /api/register`, `POST /api/login`, `POST /api/logout` and `GET /api/me` implement accounts. Demo mode (`PLATERELAY_DEMO_AUTH=1`) additionally accepts `X-User-Id: <id>` for legacy role switching; production ignores it. Get ids from `GET /api/users` (admin only in real mode).
 
 Times: send ISO 8601 **with a UTC offset** (e.g. `2026-12-27T18:00:00+05:30`
 or `...Z`). Responses always use UTC, e.g. `2026-12-27T12:30:00Z`.
@@ -11,6 +10,17 @@ or `...Z`). Responses always use UTC, e.g. `2026-12-27T12:30:00Z`.
 Errors: `{"error": "message"}`, plus `"fields": {"field": "reason"}` for
 validation (400). Codes: 400 invalid input, 401 missing/unknown user,
 403 wrong role / unapproved / blocked / not owner, 404, 409 state conflict, 405.
+
+## Authentication
+
+- `POST /api/register` `{name,email,password,role: canteen|agency}` → `201` pending; `admin` → `400`; duplicate email (case-insensitive) → `409`.
+- `POST /api/login` `{email,password}` → `200 {user, profile, csrf_token, demo_mode}` plus session cookie; `401` bad credentials, `403` blocked/unapproved-for-operation, `429` lockout.
+- `POST /api/logout` → `200`, revokes the server-side session.
+- `GET /api/me` → `{user, profile, csrf_token, demo_mode}` (`401` anonymous).
+- `GET /api/auth/status` → `{demo_mode}`.
+- `GET /api/users` → admin only in real mode (`403` for canteen/agency); in demo mode it is the legacy directory.
+- Admin: `POST /api/users/<id>/approve|block|unblock`, `POST /api/admin/profiles/<id>/verify|reject`.
+- All state-changing requests require `X-CSRF-Token` (from `GET /api/me` or login). Sessions are HttpOnly/Secure/SameSite=Lax cookies; tokens are stored hashed. Login is rate-limited per email/IP with temporary lockout.
 
 ## GET /api/health
 `200 {"status": "ok"}`

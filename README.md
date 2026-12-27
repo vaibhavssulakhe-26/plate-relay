@@ -28,8 +28,7 @@ claim missed. Admins approve, block and unblock users (not themselves);
 requires `checklist_accepted: true` (safe storage confirmed, allergens listed),
 and `/api/notice` states that the app does not certify food safety.
 
-Demo role switching uses the `X-User-Id` header. **This is not real
-authentication.**
+Authentication is server-side and role-based. Canteen/NGO self-registration starts pending; an admin approves accounts and verifies agency profiles before protected claims. Passwords are Werkzeug-hashed; sessions are opaque server-side tokens in HttpOnly/Secure/SameSite=Lax cookies with CSRF tokens and login rate limiting. Admin accounts are provisioned only by `flask --app app create-admin`. The legacy `X-User-Id` switcher works only in explicit demo mode (`PLATERELAY_DEMO_AUTH=1`), never in production.
 
 ## Frontend (Multi-Page Architecture)
 
@@ -56,6 +55,11 @@ python3 -m venv .venv
 .venv/bin/gunicorn "app:create_app()"    # http://127.0.0.1:8000
 # or: .venv/bin/python app.py            # dev server on :5000
 .venv/bin/python -m pytest               # tests
+```
+
+Provision the first admin (never via public registration):
+```
+.venv/bin/flask --app app create-admin --email admin@example.com --name "Site Admin"
 ```
 
 Open `http://127.0.0.1:8000/` (gunicorn) or `http://127.0.0.1:5000/` (dev server) for the
@@ -209,8 +213,29 @@ structured `conflict` state and nearest-zone `alternatives`, and both `claimed` 
 `claim_conflict` transitions are appended to the audit trail. Judges can also trigger a
 live concurrent race via `POST /api/listings/<id>/simulate-race` (**Simulate 2-Agency Race**).
 
+## Authentication
+
+Real authentication is the default; demo role switching is opt-in and disabled by default.
+
+- **Registration**: `POST /api/register` accepts `name`, `email`, `password` and `role` (`canteen` or `agency` only; `admin` is rejected). Email must be unique (case-insensitive). New accounts start `approved=false` and need admin approval; agency/NGO accounts also need a verified profile before claiming.
+- **Login/logout**: `POST /api/login` verifies the Werkzeug password hash, rotates the session token, sets an `HttpOnly`/`Secure`/`SameSite=Lax` cookie, and returns a CSRF token. `POST /api/logout` revokes the server-side session. `GET /api/me` returns the current user, profile and CSRF token.
+- **Sessions**: opaque tokens are stored hashed in the `sessions` table; logout, blocking, expiry and password changes revoke them. `X-User-Id` is ignored in production.
+- **CSRF/rate limiting**: state-changing requests require `X-CSRF-Token`; failed logins throttle per email/IP with temporary lockout (`429` plus `retry_after`).
+- **Admin provisioning**: only `flask --app app create-admin` (or a trusted admin) creates/rotates admins. Public self-registration as `admin` returns `400`.
+- **Authorization**: canteens manage their own listings/pickups; agencies claim eligible listings and manage their own claims/pickups; admins approve/reject NGOs, verify profiles, manage accounts/permissions and read audit data. All checks are server-side.
+- **Demo mode**: `PLATERELAY_DEMO_AUTH=1` restores the legacy `X-User-Id` switcher for walkthroughs. `PLATERELAY_ENV=production` forces real auth off demo mode even if the flag is set. Default: off.
+
+Environment variables: `PLATERELAY_DEMO_AUTH` (default `0`), `PLATERELAY_ENV` (`production` forces real auth), `PLATERELAY_COOKIE_SECURE` (default on in production), `PLATERELAY_ADMIN_EMAIL` / `PLATERELAY_ADMIN_PASSWORD` (for `create-admin`), `PLATERELAY_DB` (SQLite path).
+
+## Deployment (Render)
+
+- Start command: `gunicorn "app:create_app()" --workers 2 --threads 4 --timeout 60` (see the included `Procfile`). Production debug is disabled; `PLATERELAY_DEBUG` is only for local development.
+- Set `PLATERELAY_ENV=production`. `PLATERELAY_COOKIE_SECURE` defaults to on in production. Admin accounts are created with `flask --app app create-admin --email ...` (or a trusted admin), never public self-registration.
+- Set `PLATERELAY_DB` to a path on a persistent disk (for example `/data/platerelay.db`). Render's default filesystem is ephemeral: without an attached disk the SQLite file is lost on redeploy/restart. This repository does not configure a persistent disk — attach one (or use a managed database) before go-live. Do not assume persistent storage exists.
+- Required/optional variables: `PLATERELAY_DB` (SQLite path), `PLATERELAY_ENV` (`production` forces real auth), optional `PLATERELAY_DEMO_AUTH` (leave unset/0 in production; production forces real auth even if set), optional `PLATERELAY_COOKIE_SECURE`, and admin credentials for `create-admin`.
+
 ## Known Limitations
-- **Demo Identity Switching (Not Production Auth)**: Uses an explicit `X-User-Id` role switcher for hackathon walkthroughs rather than password/OAuth sessions or role-scoped JWT tokens.
+- **Demo Identity Switching (Opt-In Only)**: `PLATERELAY_DEMO_AUTH=1` restores the legacy `X-User-Id` switcher for walkthroughs; production ignores it (and `PLATERELAY_ENV=production` forces real auth even if set). Real server-side auth is the default.
 - **Synthetic Localities & Map Pins**: Map tiles render OpenFreeMap/CARTO OpenStreetMap geography (`MapLibre GL JS v5`) without API keys, while campus zones (`North`, `Central`, `South`) and donor/receiver coordinates remain synthetic demonstration data (`zones.py` / `static/map.js`), with no live GPS tracking.
 - **Manual Partner Verification**: Organization profiles (`FSSAI` / `NGO registration`) are manually reviewed by a demo admin and are not validated against external government registries.
 - **No Food-Safety Certification**: Checklists and window warnings record self-reported donor/receiver attestations and operational deadlines only; PlateRelay does not inspect or certify food quality.

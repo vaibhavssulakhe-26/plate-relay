@@ -6,6 +6,13 @@
   <title>PlateRelay — Canteen Surplus Food Rescue</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    .auth-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .auth-actions .muted { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .auth-tabs { display: flex; gap: 6px; }
+    .auth-tabs .btn.active { background: var(--green); color: #FFFFFF; border-color: var(--green); }
+    .auth-note { font-size: 0.78rem; }
+  </style>
 </head>
 <body>
   <div class="safety-banner" role="note">
@@ -22,13 +29,18 @@
       </span>
     </a>
 
-    <div class="role-switcher">
-      <label for="userSelect">Demo user</label>
+    <div class="role-switcher" id="authSwitcher">
+      <label id="authLabel" for="userSelect">Demo user</label>
       <div class="role-switcher-row">
         <select id="userSelect">
           <option value="">Loading users...</option>
         </select>
-        <span id="userBadge" class="badge"></span>
+      </div>
+      <span id="userBadge" class="badge"></span>
+      <div id="authActions" class="auth-actions hidden">
+        <span id="authWho" class="muted"></span>
+        <button type="button" id="authBtn" class="btn secondary btn-sm">Sign in</button>
+        <button type="button" id="logoutBtn" class="btn secondary btn-sm hidden">Log out</button>
       </div>
     </div>
   </header>
@@ -474,6 +486,52 @@
         <button type="button" id="downloadReceiptTextBtn" class="btn primary">Export TXT</button>
         <button type="button" id="closeReceiptModal" class="btn secondary">Close</button>
       </div>
+    </div>
+  </div>
+
+  <!-- AUTH / SESSION MODAL -->
+  <div id="authModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="authModalHeading">
+    <div class="modal-content">
+      <div class="section-header">
+        <div>
+          <h2 id="authModalHeading">Sign in to PlateRelay</h2>
+          <p class="muted">Canteen and NGO accounts are approved by an admin. Admin accounts are provisioned by a server-side CLI.</p>
+        </div>
+        <button type="button" id="authCloseBtn" class="btn secondary btn-sm">Close</button>
+      </div>
+      <div id="authError" class="form-error hidden" role="alert"></div>
+      <div class="auth-tabs" role="tablist" aria-label="Authentication">
+        <button type="button" id="authTabLogin" class="btn secondary btn-sm active">Sign in</button>
+        <button type="button" id="authTabRegister" class="btn secondary btn-sm">Register</button>
+      </div>
+      <form id="loginForm" class="stack">
+        <label>Email
+          <input type="email" id="loginEmail" autocomplete="username" required />
+        </label>
+        <label>Password
+          <input type="password" id="loginPassword" autocomplete="current-password" required />
+        </label>
+        <button type="submit" class="btn primary btn-lg">Sign in</button>
+      </form>
+      <form id="registerForm" class="stack hidden">
+        <label>Full name
+          <input type="text" id="regName" maxlength="100" required />
+        </label>
+        <label>Email
+          <input type="email" id="regEmail" autocomplete="email" required />
+        </label>
+        <label>Password (8+ characters)
+          <input type="password" id="regPassword" autocomplete="new-password" minlength="8" required />
+        </label>
+        <label>Account type
+          <select id="regRole">
+            <option value="canteen">Canteen</option>
+            <option value="agency">NGO / Non-profit</option>
+          </select>
+        </label>
+        <button type="submit" class="btn primary btn-lg">Submit registration</button>
+        <p class="muted auth-note">Registrations are reviewed by an admin. You cannot register as an admin. New accounts start pending approval.</p>
+      </form>
     </div>
   </div>
 

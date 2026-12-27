@@ -93,8 +93,9 @@
     }
     switch (err.status) {
       case 0: return "Can't reach Plate Relay right now. Check connection and try again.";
-      case 401: return "Please choose a demo user first.";
-      case 403: return err.message || "Permission denied for active demo user.";
+      case 401: return "Please sign in.";
+      case 403: return err.message || "Permission denied.";
+      case 429: return err.message || "Too many attempts. Try again later.";
       case 404: return `${err.message || "Item not found"}. Refresh and try again.`;
       case 413: return "That upload is too large (max 200 KB).";
       default: return err.message || "Something went wrong. Please try again.";
@@ -112,6 +113,9 @@
   // ---- Shared State & Clock Simulator -----------------------------------
   let users = [];
   let currentUser = null;
+  let csrfToken = null;
+  let authMode = "demo";       // "demo" (explicit PLATERELAY_DEMO_AUTH) or "real"
+  let signedOut = false;
   let allBatches = [];
   let openDemands = [];
   let zonesCache = null;
@@ -184,7 +188,17 @@
 
   async function api(path, options = {}) {
     const headers = { ...(options.headers || {}) };
-    if (currentUser) headers["X-User-Id"] = String(currentUser.id);
+    const method = (options.method || "GET").toUpperCase();
+    const unsafe = !["GET", "HEAD", "OPTIONS"].includes(method);
+    if (authMode === "real") {
+      // Real mode: HttpOnly session cookie + per-session CSRF token.
+      // X-User-Id is never sent; the server derives identity from the session.
+      options.credentials = "include";
+      if (unsafe && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+    } else if (currentUser) {
+      // Explicit demo mode: preserve the opt-in role-switching.
+      headers["X-User-Id"] = String(currentUser.id);
+    }
     if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
     let res;
     try {
@@ -200,6 +214,14 @@
       err.status = res.status;
       err.fields = data.fields;
       err.data = data;
+      if (res.status === 401 && authMode === "real" &&
+          !["/api/login", "/api/register", "/api/logout"].includes(path)) {
+        currentUser = null;
+        csrfToken = null;
+        signedOut = true;
+        updateAuthUI();
+        showAuthModal("login");
+      }
       throw err;
     }
     return data;
@@ -553,6 +575,7 @@
   }
 
   function switchDemoUserByRole(role) {
+    if (authMode !== "demo") return;
     const candidate = users.find((u) => u.role === role && u.approved && !u.blocked) || users.find((u) => u.role === role);
     if (!candidate) return;
     currentUser = candidate;
@@ -565,6 +588,21 @@
   window.switchDemoUserByRole = switchDemoUserByRole;
 
   async function loadUsers() {
+    if (authMode === "real") {
+      // In real mode the directory is admin-only; non-admins never see it.
+      if (currentUser && currentUser.role === "admin") {
+        try {
+          users = await api("/api/users");
+        } catch (err) {
+          users = [];
+          if (err.status !== 403) console.warn("Could not load users", err);
+        }
+      } else {
+        users = [];
+      }
+      renderAdminUsers();
+      return;
+    }
     users = await api("/api/users");
     const sel = document.getElementById("userSelect");
     if (sel) {
@@ -584,6 +622,135 @@
     if (sel && currentUser) sel.value = String(currentUser.id);
     updateUserBadge();
     renderAdminUsers();
+  }
+
+  // ---- Authentication (server-side sessions; demo role-switch is opt-in) ----
+  function updateAuthUI() {
+    const demo = authMode === "demo";
+    document.getElementById("authLabel")?.classList.toggle("hidden", !demo);
+    document.getElementById("userSelect")?.classList.toggle("hidden", !demo);
+    document.getElementById("userBadge")?.classList.toggle("hidden", !demo);
+    document.getElementById("authActions")?.classList.toggle("hidden", demo);
+    if (demo) {
+      const who = document.getElementById("authWho");
+      if (who) who.textContent = "";
+      document.getElementById("authBtn")?.classList.remove("hidden");
+      document.getElementById("logoutBtn")?.classList.add("hidden");
+    } else if (currentUser) {
+      const who = document.getElementById("authWho");
+      if (who) who.textContent = `${currentUser.name} · ${humanize(currentUser.role)}`;
+      document.getElementById("authBtn")?.classList.add("hidden");
+      document.getElementById("logoutBtn")?.classList.remove("hidden");
+    } else {
+      const who = document.getElementById("authWho");
+      if (who) who.textContent = "Not signed in";
+      document.getElementById("authBtn")?.classList.remove("hidden");
+      document.getElementById("logoutBtn")?.classList.add("hidden");
+    }
+  }
+
+  function setAuthTab(mode) {
+    document.getElementById("authTabLogin")?.classList.toggle("active", mode === "login");
+    document.getElementById("authTabRegister")?.classList.toggle("active", mode === "register");
+    document.getElementById("loginForm")?.classList.toggle("hidden", mode !== "login");
+    document.getElementById("registerForm")?.classList.toggle("hidden", mode !== "register");
+  }
+
+  function showAuthModal(mode = "login") {
+    const modal = document.getElementById("authModal");
+    if (!modal) return;
+    modal.classList.remove("hidden");
+    setAuthTab(mode);
+    const err = document.getElementById("authError");
+    if (err) { err.textContent = ""; err.classList.add("hidden"); }
+    setTimeout(() => document.getElementById(mode === "login" ? "loginEmail" : "regEmail")?.focus(), 30);
+  }
+
+  function hideAuthModal() {
+    document.getElementById("authModal")?.classList.add("hidden");
+  }
+
+  function showAuthError(message) {
+    const err = document.getElementById("authError");
+    if (!err) return;
+    err.textContent = message;
+    err.classList.remove("hidden");
+  }
+
+  async function afterAuth() {
+    signedOut = false;
+    updateAuthUI();
+    updateUserBadge();
+    await loadUsers();
+    await refreshAllViews();
+  }
+
+  async function handleLogin(event) {
+    event.preventDefault();
+    showAuthError("");
+    const email = document.getElementById("loginEmail").value.trim();
+    const password = document.getElementById("loginPassword").value;
+    try {
+      const data = await api("/api/login", {
+        method: "POST",
+        body: JSON.stringify({ email, password }),
+      });
+      currentUser = data.user;
+      csrfToken = data.csrf_token;
+      hideAuthModal();
+      await afterAuth();
+      showToast(`Signed in as ${currentUser.name} (${humanize(currentUser.role)}).`);
+    } catch (err) {
+      showAuthError(friendlyError(err));
+    }
+  }
+
+  async function handleRegister(event) {
+    event.preventDefault();
+    showAuthError("");
+    const payload = {
+      name: document.getElementById("regName").value.trim(),
+      email: document.getElementById("regEmail").value.trim(),
+      password: document.getElementById("regPassword").value,
+      role: document.getElementById("regRole").value,
+    };
+    try {
+      await api("/api/register", { method: "POST", body: JSON.stringify(payload) });
+      document.getElementById("loginEmail").value = payload.email;
+      document.getElementById("loginPassword").value = "";
+      document.getElementById("regPassword").value = "";
+      setAuthTab("login");
+      showToast("Registration submitted and pending admin approval. You can sign in now.");
+    } catch (err) {
+      showAuthError(friendlyError(err));
+    }
+  }
+
+  async function handleLogout() {
+    try {
+      await api("/api/logout", { method: "POST" });
+    } catch (_err) {
+      // Best effort: clear local state even if the session was already gone.
+    }
+    currentUser = null;
+    csrfToken = null;
+    signedOut = true;
+    localStorage.removeItem(USER_STORAGE_KEY);
+    updateAuthUI();
+    updateUserBadge();
+    showAuthModal("login");
+  }
+
+  async function fetchAuthed(url, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    const method = (options.method || "GET").toUpperCase();
+    if (authMode === "real") {
+      options.credentials = "include";
+      if (!["GET", "HEAD", "OPTIONS"].includes(method) && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+    } else if (currentUser) {
+      headers["X-User-Id"] = String(currentUser.id);
+    }
+    return fetch(url, { ...options, headers });
   }
 
   // ---- Core Data Loaders & Sync -----------------------------------------
@@ -1376,6 +1543,10 @@
   function renderAdminUsers() {
     const el = document.getElementById("adminUsersList");
     if (!el) return;
+    if (authMode === "real" && (!currentUser || currentUser.role !== "admin")) {
+      el.innerHTML = emptyState("Admin access required", "Only administrators can manage accounts.");
+      return;
+    }
     el.innerHTML = users.map((u) => `
       <div class="row-card">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -1650,8 +1821,7 @@
 
   window.downloadReceipt = async (listingId, format = "json") => {
     try {
-      const headers = currentUser ? { "X-User-Id": String(currentUser.id) } : {};
-      const res = await fetch(`/api/listings/${listingId}/receipt?format=${encodeURIComponent(format)}`, { headers });
+      const res = await fetchAuthed(`/api/listings/${listingId}/receipt?format=${encodeURIComponent(format)}`);
       if (!res.ok) throw new Error(`Export failed (${res.status})`);
       const text = await res.text();
       const ext = format === "text" ? "txt" : "json";
@@ -1668,9 +1838,7 @@
     try {
       const [receipt, textRes] = await Promise.all([
         api(`/api/listings/${listingId}/receipt`),
-        fetch(`/api/listings/${listingId}/receipt?format=text`, {
-          headers: currentUser ? { "X-User-Id": String(currentUser.id) } : {},
-        }).then((r) => r.text()),
+        fetchAuthed(`/api/listings/${listingId}/receipt?format=text`).then((r) => r.text()),
       ]);
       activeReceiptListingId = listingId;
       activeReceiptData = receipt;
@@ -2147,6 +2315,7 @@
 
     // Filters & Refresh buttons
     document.getElementById("userSelect")?.addEventListener("change", async (e) => {
+      if (authMode !== "demo") return;
       currentUser = users.find((u) => String(u.id) === e.target.value) || users[0];
       if (currentUser) localStorage.setItem(USER_STORAGE_KEY, String(currentUser.id));
       updateUserBadge();
@@ -2183,6 +2352,18 @@
     document.getElementById("refreshAuditBtn")?.addEventListener("click", loadAuditAndReceipts);
     document.getElementById("exportEvidenceBtn")?.addEventListener("click", exportDemoEvidence);
 
+    // Authentication (session login/register/logout; demo selector is separate)
+    document.getElementById("authBtn")?.addEventListener("click", () => showAuthModal("login"));
+    document.getElementById("authCloseBtn")?.addEventListener("click", hideAuthModal);
+    document.getElementById("authTabLogin")?.addEventListener("click", () => setAuthTab("login"));
+    document.getElementById("authTabRegister")?.addEventListener("click", () => setAuthTab("register"));
+    document.getElementById("loginForm")?.addEventListener("submit", handleLogin);
+    document.getElementById("registerForm")?.addEventListener("submit", handleRegister);
+    document.getElementById("logoutBtn")?.addEventListener("click", handleLogout);
+    document.getElementById("authModal")?.addEventListener("click", (e) => {
+      if (e.target.id === "authModal") hideAuthModal();
+    });
+
     // Sticky Simulation Dock Controls
     document.getElementById("simPlus15mBtn")?.addEventListener("click", () => advanceClock({ minutes: 15 }));
     document.getElementById("simPlus1hBtn")?.addEventListener("click", () => advanceClock({ hours: 1 }));
@@ -2201,8 +2382,54 @@
       });
     }
     await loadClock();
-    await loadUsers();
-    await refreshAllViews();
+
+    let authenticated = false;
+    try {
+      const status = await api("/api/auth/status");
+      authMode = status.demo_mode ? "demo" : "real";
+      updateAuthUI();
+      if (authMode === "demo") {
+        await loadUsers();
+        if (!currentUser) {
+          currentUser = users.find((u) => u.role === "agency" && u.approved) || users[0];
+          if (currentUser) localStorage.setItem(USER_STORAGE_KEY, String(currentUser.id));
+        }
+        updateUserBadge();
+        authenticated = true;
+      } else {
+        try {
+          const me = await api("/api/me");
+          currentUser = me.user;
+          csrfToken = me.csrf_token;
+          signedOut = false;
+          updateAuthUI();
+          updateUserBadge();
+          authenticated = true;
+        } catch (err) {
+          if (err.status === 401) {
+            currentUser = null;
+            csrfToken = null;
+            signedOut = true;
+            updateAuthUI();
+            updateUserBadge();
+            showAuthModal("login");
+          } else {
+            throw err;
+          }
+        }
+      }
+    } catch (err) {
+      currentUser = null;
+      csrfToken = null;
+      signedOut = true;
+      updateAuthUI();
+      showAuthModal("login");
+      showAuthError(friendlyError(err));
+    }
+    if (authenticated) {
+      await loadUsers();
+      await refreshAllViews();
+    }
 
     // Pre-populate clean time defaults anchored on active clock
     prefillPostWindow();

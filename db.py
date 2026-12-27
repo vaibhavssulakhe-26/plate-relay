@@ -89,6 +89,14 @@ def init_db(path):
         conn.execute("ALTER TABLE claims ADD COLUMN checklist_accepted_at TEXT")
     if "zone" not in {row["name"] for row in conn.execute("PRAGMA table_info(users)")}:
         conn.execute("ALTER TABLE users ADD COLUMN zone TEXT")
+    # Authentication columns: additive only. Existing/demo users keep NULL
+    # email/password_hash and remain usable through the explicit demo mode.
+    user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+    if "email" not in user_columns:
+        conn.execute("ALTER TABLE users ADD COLUMN email TEXT")
+    if "password_hash" not in user_columns:
+        conn.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE)")
     backfill_zones(conn)
     # Any later insert without a zone (seed presets, old code paths) gets the canteen's zone.
     conn.execute(

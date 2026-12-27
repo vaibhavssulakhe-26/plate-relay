@@ -1,17 +1,23 @@
 import json
 import base64
 import binascii
+import getpass
 import hmac
+import logging
 import math
 import os
 import secrets
 import sqlite3
 import threading
+import time
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 
+import click
 from flask import Flask, g, jsonify, render_template, request, send_from_directory
 
 import audit
+import auth
 import clock
 import db
 import recovery
@@ -78,9 +84,30 @@ def parse_photo(value):
     return mime, raw
 
 
+def _demo_auth_enabled():
+    """Demo role-switching is opt-in and never available in production."""
+    if os.environ.get("PLATERELAY_ENV", "development").strip().lower() == "production":
+        if os.environ.get("PLATERELAY_DEMO_AUTH") == "1":
+            logging.getLogger("platerelay").warning(
+                "PLATERELAY_DEMO_AUTH=1 ignored when PLATERELAY_ENV=production; "
+                "real session authentication is enforced."
+            )
+        return False
+    return os.environ.get("PLATERELAY_DEMO_AUTH") == "1"
+
+
+def _cookie_secure():
+    explicit = os.environ.get("PLATERELAY_COOKIE_SECURE")
+    if explicit is not None:
+        return explicit == "1"
+    return os.environ.get("PLATERELAY_ENV", "development").strip().lower() == "production"
+
+
 def create_app(db_path=None, samples=None):
     app = Flask(__name__, static_folder="static", static_url_path="/static")
     app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_BYTES
+    app.config["DEMO_AUTH"] = _demo_auth_enabled()
+    app.config["SESSION_COOKIE_SECURE"] = _cookie_secure()
     path = db_path or os.environ.get("PLATERELAY_DB", "platerelay.db")
     app.config["DB_PATH"] = path
     db.init_db(path)
@@ -122,26 +149,75 @@ def create_app(db_path=None, samples=None):
     def bad_method(_e):
         return jsonify(error="Method not allowed"), 405
 
-    def current_user():
-        """Demo-only: identity comes from the X-User-Id header. NOT real authentication."""
+    @app.errorhandler(500)
+    def internal_error(e):
+        # Log server-side for diagnosis. Never log request bodies, headers,
+        # cookies, passwords or session tokens; the exception message/type and
+        # path are sufficient to trace the failure.
+        app.logger.error(
+            "Unhandled server error on %s: %s",
+            request.path, type(e).__name__,
+            exc_info=True,
+        )
+        return jsonify(error="Internal server error"), 500
+
+    def _demo_user_or_none():
         raw = request.headers.get("X-User-Id")
-        if raw is None:
+        if raw is not None:
+            try:
+                uid = int(raw)
+            except ValueError:
+                raise ApiError(401, "X-User-Id must be an integer")
+            user = conn().execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+            if user is None:
+                raise ApiError(401, "Unknown user")
+            if user["blocked"]:
+                raise ApiError(403, "User is blocked")
+            return user
+        return g.get("auth_user")
+
+    def current_user(allow_demo_anon=False):
+        """Resolve the authenticated user.
+
+        Production (DEMO_AUTH off) is session-only and ignores X-User-Id.
+        Explicit demo mode keeps the legacy header/session fallback so the
+        existing demo flow still works, but never in production.
+        """
+        if app.config["DEMO_AUTH"]:
+            user = _demo_user_or_none()
+            if user is not None:
+                return user
+            if allow_demo_anon:
+                return None
             raise ApiError(401, "Missing X-User-Id header")
-        try:
-            uid = int(raw)
-        except ValueError:
-            raise ApiError(401, "X-User-Id must be an integer")
-        user = conn().execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+        user = g.get("auth_user")
         if user is None:
-            raise ApiError(401, "Unknown user")
-        if user["blocked"]:
-            raise ApiError(403, "User is blocked")
+            raise ApiError(401, "Authentication required")
         return user
+
+    def optional_user():
+        """Best-effort identity for read enrichment (never authorization)."""
+        if app.config["DEMO_AUTH"]:
+            return _demo_user_or_none()
+        return g.get("auth_user")
 
     def user_json(u):
         return {"id": u["id"], "name": u["name"], "role": u["role"],
                 "approved": bool(u["approved"]), "blocked": bool(u["blocked"]),
                 "zone": u["zone"], "region": zones.region_of(u["zone"])}
+
+    def account_json(u):
+        return {**user_json(u), "email": u["email"]}
+
+    def me_payload(user, csrf_token, demo_mode):
+        profile = conn().execute("SELECT * FROM profiles WHERE user_id = ?",
+                                (user["id"],)).fetchone()
+        return {
+            "user": account_json(user),
+            "profile": profile_json(profile, user["approved"]) if profile is not None else None,
+            "csrf_token": csrf_token,
+            "demo_mode": bool(demo_mode),
+        }
 
     def listing_json(r, now_dt=None):
         return {
@@ -196,6 +272,47 @@ def create_app(db_path=None, samples=None):
             "/api/health", "/api/clock/reset", "/api/demo/scenarios"
         ):
             rules.expire_listings(conn())
+
+    def _check_origin():
+        origin = request.headers.get("Origin") or request.headers.get("Referer")
+        if not origin:
+            return
+        parsed = urlparse(origin)
+        if parsed.netloc and parsed.netloc != request.host:
+            raise ApiError(403, "Cross-origin request rejected")
+
+    @app.before_request
+    def load_auth_state():
+        g.auth_user = None
+        g.auth_session = None
+        g.csrf_token = None
+        token = request.cookies.get(auth.SESSION_COOKIE_NAME)
+        if token:
+            sess, user = auth.load_session(conn(), token)
+            if sess is not None:
+                g.auth_session = sess
+                g.auth_user = user
+                g.csrf_token = sess["csrf_token"]
+
+    @app.before_request
+    def protect_state_changes():
+        if request.method in ("GET", "HEAD", "OPTIONS"):
+            return
+        if request.path in ("/api/login", "/api/register"):
+            # Pre-authentication: no session/CSRF token exists yet. JSON-only
+            # plus the Origin/Referer check limits cross-site form posts.
+            _check_origin()
+            return
+        if request.path == "/api/logout":
+            # Logout only revokes this browser's session; CSRF here is low impact.
+            return
+        if app.config["DEMO_AUTH"]:
+            # Legacy demo mode preserves the explicit, opt-in role-switching.
+            return
+        if g.get("auth_user") is None:
+            raise ApiError(401, "Authentication required")
+        if not auth.constant_time_equals(request.headers.get("X-CSRF-Token"), g.get("csrf_token")):
+            raise ApiError(403, "Invalid or missing CSRF token")
 
     def _serve_shell():
         return send_from_directory(app.static_folder, "index.html")
@@ -252,13 +369,143 @@ def create_app(db_path=None, samples=None):
     def health():
         return jsonify(status="ok")
 
+    # ---- Authentication: registration, login, logout, session --------------
+    @app.post("/api/register")
+    def register():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise ApiError(400, "Body must be a JSON object")
+        name, email, password, role, errors = auth.validate_registration(
+            data.get("name"), data.get("email"), data.get("password"), data.get("role")
+        )
+        if errors:
+            raise ApiError(400, "Validation failed", errors)
+
+        c = conn()
+        if c.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone() is not None:
+            raise ApiError(409, "An account with this email already exists")
+        try:
+            cur = c.execute(
+                "INSERT INTO users (name, email, password_hash, role, approved, blocked, zone)"
+                " VALUES (?,?,?,?,0,0,?)",
+                (name, email, auth.hash_password(password), role, zones.DEFAULT_ZONE),
+            )
+        except sqlite3.IntegrityError:
+            c.rollback()
+            raise ApiError(409, "An account with this email already exists")
+        user_id = cur.lastrowid
+        c.commit()
+        row = c.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        db.log_event(
+            c, "auth.register", actor_id=user_id,
+            detail="public registration pending admin approval",
+            actor_role=role, actor_name=name,
+            reason="Registration submitted",
+        )
+        c.commit()
+        return jsonify(
+            message="Registration submitted; pending admin approval.",
+            user=account_json(row),
+            requires_approval=True,
+        ), 201
+
+    @app.post("/api/login")
+    def login():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise ApiError(400, "Body must be a JSON object")
+        email = data.get("email")
+        password = data.get("password")
+        if not isinstance(email, str) or not isinstance(password, str) or not email.strip() or not password:
+            raise ApiError(400, "Validation failed", {
+                "email": "required non-empty string",
+                "password": "required non-empty string",
+            })
+        email = email.strip().lower()
+        ip = request.remote_addr or "unknown"
+        c = conn()
+        email_key = f"login:email:{email}"
+        ip_key = f"login:ip:{ip}"
+
+        retry = max(auth.locked_until(c, email_key), auth.locked_until(c, ip_key))
+        if retry > time.time():
+            raise ApiError(429, "Too many failed sign-in attempts. Try again later.",
+                           extra={"retry_after": int(retry - time.time())})
+
+        row = c.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        if row is None:
+            # Constant-ish work for unknown emails.
+            ok = auth.verify_password(password, auth.DUMMY_HASH)
+        else:
+            ok = auth.verify_password(password, row["password_hash"])
+
+        if not ok:
+            auth.register_failure(c, email_key)
+            auth.register_failure(c, ip_key)
+            retry = max(auth.locked_until(c, email_key), auth.locked_until(c, ip_key))
+            if retry > time.time():
+                raise ApiError(429, "Too many failed sign-in attempts. Try again later.",
+                               extra={"retry_after": int(retry - time.time())})
+            raise ApiError(401, "Invalid email or password.")
+
+        if row["blocked"]:
+            raise ApiError(403, "Account is blocked.")
+
+        auth.clear_throttles(c, email, ip)
+        old_token = request.cookies.get(auth.SESSION_COOKIE_NAME)
+        if old_token:
+            auth.delete_session(c, old_token)  # rotate on every login (fixation)
+        token, csrf = auth.create_session(c, row["id"], request.headers.get("User-Agent"))
+        g.auth_user = row
+        g.auth_session = {"csrf_token": csrf, "user_id": row["id"]}
+        g.csrf_token = csrf
+        db.log_event(
+            c, "auth.login", actor_id=row["id"], detail="login",
+            actor_role=row["role"], actor_name=row["name"], reason="Signed in",
+        )
+        c.commit()
+        resp = jsonify(me_payload(row, csrf, demo_mode=False))
+        resp.set_cookie(
+            auth.SESSION_COOKIE_NAME, token,
+            max_age=auth.SESSION_HOURS * 3600,
+            httponly=True, secure=app.config["SESSION_COOKIE_SECURE"],
+            samesite="Lax", path="/",
+        )
+        return resp, 200
+
+    @app.post("/api/logout")
+    def logout():
+        token = request.cookies.get(auth.SESSION_COOKIE_NAME)
+        c = conn()
+        sess, user = auth.load_session(c, token) if token else (None, None)
+        if sess is not None and user is not None:
+            db.log_event(
+                c, "auth.logout", actor_id=user["id"], detail="logout",
+                actor_role=user["role"], actor_name=user["name"], reason="Signed out",
+            )
+            auth.delete_session(c, token)
+        resp = jsonify(ok=True)
+        resp.delete_cookie(auth.SESSION_COOKIE_NAME, path="/")
+        return resp, 200
+
+    @app.get("/api/me")
+    def me():
+        user = current_user()
+        return jsonify(me_payload(user, g.csrf_token, demo_mode=app.config["DEMO_AUTH"]))
+
+    @app.get("/api/auth/status")
+    def auth_status():
+        return jsonify(demo_mode=bool(app.config["DEMO_AUTH"]))
+
     # ---- judge clock simulator & synthetic demo presets ------------------
     @app.get("/api/clock")
     def get_clock():
+        current_user(allow_demo_anon=True)
         return jsonify(clock.get_state(conn()))
 
     @app.post("/api/clock/advance")
     def advance_clock():
+        current_user(allow_demo_anon=True)
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
             raise ApiError(400, "Body must be a JSON object")
@@ -280,6 +527,7 @@ def create_app(db_path=None, samples=None):
 
     @app.post("/api/clock/set")
     def set_clock():
+        current_user(allow_demo_anon=True)
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
             raise ApiError(400, "Body must be a JSON object")
@@ -293,6 +541,7 @@ def create_app(db_path=None, samples=None):
 
     @app.post("/api/clock/jump-to-expiry")
     def jump_to_expiry():
+        current_user(allow_demo_anon=True)
         c = conn()
         target = clock.next_expiry_target(c)
         if target is None:
@@ -308,10 +557,12 @@ def create_app(db_path=None, samples=None):
 
     @app.post("/api/clock/reset")
     def reset_clock():
+        current_user(allow_demo_anon=True)
         return jsonify(clock.reset(conn()))
 
     @app.get("/api/demo/scenarios")
     def list_demo_scenarios():
+        current_user(allow_demo_anon=True)
         return jsonify(
             mock_data_notice=seed_mod.MOCK_DATA_NOTICE,
             presets=list(seed_mod.DEMO_PRESETS),
@@ -319,6 +570,7 @@ def create_app(db_path=None, samples=None):
 
     @app.post("/api/demo/scenarios")
     def load_demo_scenarios():
+        current_user(allow_demo_anon=True)
         data = body_dict()
         preset = data.get("preset", "all")
         if not isinstance(preset, str) or preset not in seed_mod.DEMO_PRESET_IDS:
@@ -384,10 +636,27 @@ def create_app(db_path=None, samples=None):
         missed = c.execute("SELECT COUNT(*) FROM claims WHERE status = 'missed'").fetchone()[0]
         return jsonify(listings=counts, missed_claims=missed)
 
+    @app.get("/api/directory-counts")
+    def directory_counts():
+        # Public aggregates only (no emails/names/ids) so the homepage can show
+        # live counts while the full directory stays admin-only in real mode.
+        c = conn()
+        counts = {"canteen": 0, "agency": 0, "admin": 0}
+        for r in c.execute(
+            "SELECT role, COUNT(*) AS n FROM users WHERE approved = 1 AND blocked = 0 GROUP BY role"
+        ):
+            if r["role"] in counts:
+                counts[r["role"]] = r["n"]
+        return jsonify(users=counts)
+
     @app.get("/api/users")
     def users():
+        # Real deployments require an admin for the full directory (it exposes
+        # email/approval state). Demo mode keeps the explicit legacy selector.
+        if not app.config["DEMO_AUTH"]:
+            require_admin()
         rows = conn().execute("SELECT * FROM users ORDER BY id").fetchall()
-        return jsonify([user_json(u) for u in rows])
+        return jsonify([account_json(u) for u in rows])
 
     @app.post("/api/listings")
     def create_listing():
@@ -562,6 +831,9 @@ def create_app(db_path=None, samples=None):
 
     @app.get("/api/listings")
     def list_listings():
+        # Real mode: any authenticated user may view the public feed.
+        # Demo mode: preserves the previous anonymous/demo read.
+        current_user(allow_demo_anon=True)
         c = conn()
         rules.expire_listings(c)
         where, params, order = zone_filter("l.zone")  # zone is validated, safe to inline in order
@@ -574,9 +846,10 @@ def create_app(db_path=None, samples=None):
 
     @app.get("/api/batches")
     def list_batches():
+        current_user(allow_demo_anon=True)
         c = conn()
         rules.expire_listings(c)
-        user = optional_user()
+        user = current_user(allow_demo_anon=True)
         where, params, order = zone_filter("l.zone")
         clauses = ["1=1"]
         q_params = []
@@ -617,9 +890,10 @@ def create_app(db_path=None, samples=None):
 
     @app.get("/api/listings/<int:lid>")
     def get_listing_detail(lid):
+        current_user(allow_demo_anon=True)
         c = conn()
         rules.expire_listings(c)
-        user = optional_user()
+        user = current_user(allow_demo_anon=True)
         row = c.execute(LISTING_SELECT + "WHERE l.id = ?", (lid,)).fetchone()
         if row is None:
             raise ApiError(404, "Listing not found")
@@ -937,6 +1211,8 @@ def create_app(db_path=None, samples=None):
         caller = current_user()
         if caller["role"] not in ("admin", "canteen", "agency"):
             raise ApiError(403, "Unauthorized role")
+        if not app.config["DEMO_AUTH"] and caller["role"] != "admin":
+            raise ApiError(403, "Admin only")
         c = conn()
         listing = get_listing(lid)
         if listing["flagged_unsafe"]:
@@ -1742,8 +2018,54 @@ def create_app(db_path=None, samples=None):
             )
         return resp
 
+    @app.cli.command("create-admin")
+    @click.option("--email", required=False, help="Admin email (prompted if omitted).")
+    @click.option("--name", default="Administrator", show_default=True,
+                  help="Display name for a new admin account.")
+    def create_admin_command(email, name):
+        """Create/update an admin account from the server/CLI (never via public API)."""
+        email = (email or os.environ.get("PLATERELAY_ADMIN_EMAIL") or click.prompt("Admin email"))
+        email = email.strip().lower()
+        if not auth.EMAIL_RE.match(email) or len(email) > 254:
+            raise click.ClickException("Invalid email address.")
+        password = os.environ.get("PLATERELAY_ADMIN_PASSWORD") or getpass.getpass("Admin password: ")
+        if not isinstance(password, str) or not 8 <= len(password) <= 128:
+            raise click.ClickException("Password must be 8-128 characters.")
+        c = db.connect(path)
+        try:
+            existing = c.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+            if existing is not None:
+                uid = existing["id"]
+                c.execute(
+                    "UPDATE users SET password_hash=?, role='admin', approved=1, blocked=0 WHERE id=?",
+                    (auth.hash_password(password), uid),
+                )
+            else:
+                cur = c.execute(
+                    "INSERT INTO users (name,email,password_hash,role,approved,blocked,zone)"
+                    " VALUES (?,?,?,'admin',1,0,?)",
+                    ((name or "Administrator").strip() or "Administrator", email,
+                     auth.hash_password(password), zones.DEFAULT_ZONE),
+                )
+                uid = cur.lastrowid
+            c.commit()
+        finally:
+            c.close()
+        click.echo(f"Admin ready: id={uid} email={email}")
+
+    @app.after_request
+    def security_headers(resp):
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        resp.headers.setdefault("Referrer-Policy", "same-origin")
+        if app.config["SESSION_COOKIE_SECURE"]:
+            resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        return resp
+
     return app
 
 
 if __name__ == "__main__":
-    create_app().run(debug=True)
+    # Local development only. Production must use Gunicorn (see README) with
+    # debug disabled; PLATERELAY_DEBUG is off by default.
+    create_app().run(debug=os.environ.get("PLATERELAY_DEBUG") == "1")

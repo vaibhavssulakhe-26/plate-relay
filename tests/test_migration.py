@@ -73,3 +73,49 @@ def test_legacy_db_gets_checklist_column_and_samples(tmp_path):
     columns = {row[1] for row in check.execute("PRAGMA table_info(listings)")}
     check.close()
     assert "checklist_accepted" in columns
+
+
+def test_legacy_migration_preserves_rows_and_keeps_keys_integrity(tmp_path):
+    path = str(tmp_path / "legacy_fk.db")
+    conn = sqlite3.connect(path)
+    conn.executescript(OLD_SCHEMA)
+    conn.execute(
+        "INSERT INTO users (name, role, approved, blocked) VALUES (?,?,?,?)",
+        ("Admin", "admin", 1, 0),
+    )
+    conn.execute(
+        "INSERT INTO users (name, role, approved, blocked) VALUES (?,?,?,?)",
+        ("Canteen", "canteen", 1, 0),
+    )
+    conn.execute(
+        "INSERT INTO users (name, role, approved, blocked) VALUES (?,?,?,?)",
+        ("Agency", "agency", 1, 0),
+    )
+    lid = conn.execute(
+        "INSERT INTO listings (canteen_id, food_name, quantity, diet, allergens,"
+        " prepared_at, pickup_deadline, location, status, created_at)"
+        " VALUES (?,?,?,?,?,?,?,?, 'available', ?)",
+        (2, "Test Rice", "10 plates", "veg", "[]", "2026-01-01T00:00:00Z",
+         "2026-01-01T05:00:00Z", "Gate 1", "2026-01-01T00:00:00Z"),
+    ).lastrowid
+    conn.execute(
+        "INSERT INTO claims (listing_id, agency_id, status, pickup_code, created_at)"
+        " VALUES (?,?, 'active', ?, ?)",
+        (lid, 3, "1234", "2026-01-01T01:00:00Z"),
+    )
+    conn.commit()
+    conn.close()
+
+    create_app(path, samples=False)
+
+    check = sqlite3.connect(path)
+    try:
+        assert check.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert check.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        assert check.execute("SELECT COUNT(*) FROM users").fetchone()[0] >= 3
+        assert check.execute("SELECT COUNT(*) FROM listings").fetchone()[0] >= 1
+        assert check.execute("SELECT COUNT(*) FROM claims").fetchone()[0] >= 1
+        row = check.execute("SELECT food_name FROM listings WHERE id = ?", (lid,)).fetchone()
+        assert row is not None and row[0] == "Test Rice"
+    finally:
+        check.close()

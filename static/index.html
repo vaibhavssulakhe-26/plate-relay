@@ -11,6 +11,13 @@
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.0.0/dist/maplibre-gl.css" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    .auth-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .auth-actions .muted { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .auth-tabs { display: flex; gap: 6px; }
+    .auth-tabs .btn.active { background: var(--green); color: #FFFFFF; border-color: var(--green); }
+    .auth-note { font-size: 0.78rem; }
+  </style>
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -67,13 +74,18 @@
         <button type="button" class="icon-btn" id="complianceInfoBtn" aria-label="Safety and mock data info" data-tip="HLT-WM-06 · Coordinates handovers only (does not certify food safety). Uses Sample/Mock data over OpenStreetMap.">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
         </button>
-        <div class="user-select-wrap">
-          <label for="userSelect" class="visually-hidden">Demo user</label>
+        <div class="user-select-wrap" id="authSwitcher">
+          <label id="authLabel" for="userSelect" class="visually-hidden">Demo user</label>
           <select id="userSelect" aria-label="Active demo user">
             <option value="">Loading users...</option>
           </select>
+          <span id="userBadge" class="status-badge">Loading</span>
+          <div id="authActions" class="auth-actions hidden">
+            <span id="authWho" class="muted"></span>
+            <button type="button" id="authBtn" class="btn secondary btn-sm">Sign in</button>
+            <button type="button" id="logoutBtn" class="btn secondary btn-sm hidden">Log out</button>
+          </div>
         </div>
-        <span id="userBadge" class="status-badge">Loading</span>
       </div>
     </div>
     <p class="pr-notice-line" role="note">PlateRelay coordinates handovers only. It does not certify food safety. Sample / mock data.</p>
@@ -791,6 +803,52 @@
         <button type="button" id="downloadReceiptTextBtn" class="btn primary">TXT</button>
         <button type="button" id="closeReceiptModal" class="btn secondary">Close</button>
       </div>
+    </div>
+  </div>
+
+  <!-- AUTH / SESSION MODAL (live dashboard shell at /app) -->
+  <div id="authModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="authModalHeading">
+    <div class="modal-content">
+      <div class="section-header">
+        <div>
+          <h2 id="authModalHeading">Sign in to PlateRelay</h2>
+          <p class="muted">Canteen and NGO accounts are approved by an admin. Admin accounts are provisioned by a server-side CLI.</p>
+        </div>
+        <button type="button" id="authCloseBtn" class="btn secondary btn-sm">Close</button>
+      </div>
+      <div id="authError" class="form-error hidden" role="alert"></div>
+      <div class="auth-tabs" role="tablist" aria-label="Authentication">
+        <button type="button" id="authTabLogin" class="btn secondary btn-sm active">Sign in</button>
+        <button type="button" id="authTabRegister" class="btn secondary btn-sm">Register</button>
+      </div>
+      <form id="loginForm" class="stack">
+        <label>Email
+          <input type="email" id="loginEmail" autocomplete="username" required />
+        </label>
+        <label>Password
+          <input type="password" id="loginPassword" autocomplete="current-password" required />
+        </label>
+        <button type="submit" class="btn primary btn-lg">Sign in</button>
+      </form>
+      <form id="registerForm" class="stack hidden">
+        <label>Full name
+          <input type="text" id="regName" maxlength="100" required />
+        </label>
+        <label>Email
+          <input type="email" id="regEmail" autocomplete="email" required />
+        </label>
+        <label>Password (8+ characters)
+          <input type="password" id="regPassword" autocomplete="new-password" minlength="8" required />
+        </label>
+        <label>Account type
+          <select id="regRole">
+            <option value="canteen">Canteen</option>
+            <option value="agency">NGO / Non-profit</option>
+          </select>
+        </label>
+        <button type="submit" class="btn primary btn-lg">Submit registration</button>
+        <p class="muted auth-note">Registrations are reviewed by an admin. You cannot register as an admin. New accounts start pending approval.</p>
+      </form>
     </div>
   </div>
 

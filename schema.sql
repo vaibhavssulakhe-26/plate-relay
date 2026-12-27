@@ -5,6 +5,8 @@ CREATE TABLE IF NOT EXISTS users (
     approved INTEGER NOT NULL DEFAULT 0,
     blocked  INTEGER NOT NULL DEFAULT 0,
     zone     TEXT                       -- mock locality id (zones.py)
+    email    TEXT                       -- unique, case-insensitive; NULL for legacy/demo users
+    password_hash TEXT                  -- Werkzeug hash; never plaintext
 );
 
 CREATE TABLE IF NOT EXISTS listings (
@@ -125,6 +127,28 @@ CREATE TABLE IF NOT EXISTS demand_requests (
     closed_at  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_demand_open ON demand_requests(status, needed_by);
+-- Server-side auth sessions. The cookie carries an opaque token; only its
+-- SHA-256 hash is stored here, plus a per-session CSRF token.
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash   TEXT PRIMARY KEY,
+    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    csrf_token   TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    last_seen_at TEXT,
+    expires_at   TEXT NOT NULL,
+    user_agent   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
+
+-- Login throttling / temporary lockout counters (real wall-clock epoch seconds).
+CREATE TABLE IF NOT EXISTS auth_throttles (
+    key           TEXT PRIMARY KEY,
+    failures      INTEGER NOT NULL DEFAULT 0,
+    locked_until  REAL NOT NULL DEFAULT 0,
+    updated_at    TEXT
+);
+
 -- Supporting indexes for the hot paths: agency claim lookups, audit queries
 -- by listing, and per-canteen listing lists.
 CREATE INDEX IF NOT EXISTS idx_claims_agency_status ON claims(agency_id, status);
