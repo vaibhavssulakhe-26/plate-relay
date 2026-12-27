@@ -76,6 +76,39 @@ def test_story_serves_scroll_homepage(client):
     assert "navTo(4)\">Get Started" not in text
 
 
+def test_story_sections_team_and_generic_labels(client):
+    text = client.get("/story").get_data(as_text=True)
+    # Dock order: Home, How It Works, Impact, Get Started, About (About last).
+    dock = text[text.index('class="journey-dock"'):]
+    dock = dock[:dock.index("</nav>")]
+    labels = ["Home", "How It Works", "Impact", "Get Started", "About"]
+    positions = [dock.index(f">{label}</button>") for label in labels]
+    assert positions == sorted(positions)
+    # About section: Our Team with GitHub links only.
+    assert "Our Team" in text
+    assert "getting canteen surplus to people before it closes" in text
+    for name, handle in (
+        ("Vaibhav S Sulakhe", "vaibhavssulakhe-26"),
+        ("Chandan S Kumar", "blackiceobsidian"),
+        ("Chintan V Gowda", "chintan-v"),
+        ("Jeevan M", "jeevanm16"),
+    ):
+        assert name in text
+        assert f'href="https://github.com/{handle}"' in text
+    assert "Team Leader" in text
+    assert "mailto:" not in text and "tel:" not in text and "@" not in text.split("<body>")[1].split("<script")[0]
+    # Generic signboards, masked pickup code, pop-up cards for existing features only.
+    for label in ("Canteen", "Catering Services", "Charitable Foundation", "NGOs", "Orphanage", "Community Shelter"):
+        assert f"'{label}'" in text
+    assert "'****'" in text
+    for card in ("Safety checklist", "Single claim lock", "Pickup code", "Missed-pickup recovery", "Audit trail"):
+        assert f'<div class="pop-title">{card}</div>' in text
+    # No invented partners or distances.
+    for made_up in ("Asha", "Shanti", "Ankur", "Grand Meridian", "TechPark", "Daily Loaf", " km<", "km)"):
+        assert made_up not in text
+    assert "PlateRelay does not certify food safety." in text
+
+
 def test_placeholder_pages_are_labelled(client):
     for path in ("/how-it-works", "/impact", "/about", "/get-started"):
         response = client.get(path)

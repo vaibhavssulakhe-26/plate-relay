@@ -67,6 +67,7 @@
     .scene-static #stage { display: none; }
     html { transition: background-color 0.3s ease; }
     @media (prefers-reduced-motion: reduce) {
+      .story-pop { transform: none; transition: opacity 0.2s linear; }
       html { scroll-behavior: auto; transition: none; }
       .scroll-cue { animation: none; }
       .chapter-panel { transition: opacity 0.2s linear; transform: none; }
@@ -86,7 +87,7 @@
     /* Tall Scroll Driver (0.0 -> 5.0 journey) */
     .scroll-track {
       position: relative;
-      height: 600vh;
+      height: 700vh;
       pointer-events: none;
       z-index: 2;
     }
@@ -787,7 +788,99 @@
       font-weight: 600;
     }
 
+    /* About: Our Team (muted) */
+    .team-card {
+      width: min(460px, calc(100vw - 32px));
+    }
+    .team-mission {
+      font-size: 0.86rem;
+      line-height: 1.5;
+      color: #adc2b6;
+      margin-bottom: 14px;
+    }
+    .team-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .team-list li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 4px 10px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 0.84rem;
+    }
+    .team-name { color: #e6ede8; font-weight: 600; }
+    .team-role { font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase; color: #8fa399; }
+    .team-list a {
+      margin-left: auto;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: #a9bbb1;
+      text-decoration: none;
+      border-bottom: 1px solid rgba(169, 187, 177, 0.35);
+      overflow-wrap: anywhere;
+    }
+    .team-list a:hover { color: #e6ede8; }
+
+    /* Step pop-up cards (muted, low-key) */
+    .story-pops {
+      position: fixed;
+      top: 86px;
+      right: 28px;
+      width: min(290px, calc(100vw - 32px));
+      z-index: 16;
+      pointer-events: none;
+    }
+    .story-pop {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(250, 249, 244, 0.74);
+      border: 1px solid rgba(15, 36, 29, 0.08);
+      box-shadow: 0 8px 24px rgba(15, 36, 29, 0.06);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #4a5751;
+      font-size: 0.76rem;
+      line-height: 1.45;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.45s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .story-pop.show { opacity: 1; transform: none; }
+    .pop-step {
+      font-family: var(--mono);
+      font-size: 0.6rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #84918a;
+      margin-bottom: 4px;
+    }
+    .pop-title { font-weight: 600; font-size: 0.82rem; color: #33403a; margin-bottom: 3px; }
+    .story-pops.on-dark .story-pop {
+      background: rgba(12, 27, 22, 0.56);
+      border-color: rgba(255, 255, 255, 0.08);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+      color: #b3c3ba;
+    }
+    .story-pops.on-dark .pop-step { color: #84978d; }
+    .story-pops.on-dark .pop-title { color: #dbe5df; }
+
     @media (max-width: 680px) {
+      .story-pops { top: 64px; left: 14px; right: 14px; width: auto; }
+      .story-pop { padding: 8px 12px; font-size: 0.7rem; }
+      .story-pop p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+      #panel-3 { padding-top: 150px; }
+      .team-list a { margin-left: 0; }
       .plate-ui, .pond-ui {
         bottom: 78px;
         left: 16px;
@@ -878,20 +971,20 @@
         <div class="card-kicker">03 · Relay Stream · Sample scenario, fictional</div>
         <div class="card-title">From banquet to sanctuary.</div>
         <p style="font-size:0.84rem; opacity:0.82; line-height:1.5;">
-          Move across the water to ripple the stream. Lanterns trace sample pickups to approved agencies. The places below are a sample scenario, fictional.
+          One approved agency claims the batch, then the van takes the path from the donor side to the receiver side. The routes below are generic examples.
         </p>
         <div class="route-list">
           <div class="route-item">
-            <span><span class="dot-live"></span>Grand Meridian → Asha Orphanage</span>
-            <span>2.1 km</span>
+            <span><span class="dot-live"></span>Canteen → NGOs</span>
+            <span>example</span>
           </div>
           <div class="route-item">
-            <span><span class="dot-live"></span>TechPark Cafe → Shanti Old Age Home</span>
-            <span>1.6 km</span>
+            <span><span class="dot-live"></span>Catering Services → Orphanage</span>
+            <span>example</span>
           </div>
           <div class="route-item">
-            <span><span class="dot-live"></span>Daily Loaf Bakery → Seva Shelter</span>
-            <span>3.0 km</span>
+            <span><span class="dot-live"></span>Charitable Foundation → Community Shelter</span>
+            <span>example</span>
           </div>
         </div>
       </div>
@@ -905,16 +998,16 @@
           <div class="sheet-date">SAMPLE SCENARIO, FICTIONAL</div>
         </div>
         <div class="sheet-body" id="ledger-text" contenteditable="false">
-          26 December — evening buffet wrapped early, 64 warm portions left untouched.
-          Steamed jeera rice, yellow dal tadka, and whole-wheat rotis packed in sealed steel cambros.
-          Within four minutes, Asha Kiran Orphanage (2.1 km away) claimed the relay.
-          A volunteer rider is at the loading bay. Nothing binned tonight.
+          Evening service wrapped early and some trays were left untouched.
+          Rice, dal and rotis were packed in sealed steel containers and posted as one listing.
+          One approved agency claimed it, and their volunteer collected it at the counter with the pickup code.
+          The handover receipt is in the audit trail.
         </div>
         <div class="sheet-footer">
           <div class="chip-group" style="margin-top:0;">
             <button class="chip active" onclick="toggleEditLedger(this)">Edit Note</button>
-            <button class="chip" onclick="stampDonor('Wedding Hall · 120 Plates')">+ Wedding Preset</button>
-            <button class="chip" onclick="stampDonor('Corporate Cafeteria · 50 Plates')">+ Office Preset</button>
+            <button class="chip" onclick="stampDonor('Wedding Hall')">+ Wedding Preset</button>
+            <button class="chip" onclick="stampDonor('Office Cafeteria')">+ Office Preset</button>
           </div>
           <button class="pill-btn primary" onclick="jumpToChapter(4)">Send to Terminal →</button>
         </div>
@@ -934,17 +1027,17 @@
         </p>
 
         <div class="care-homes" id="care-homes">
-          <button class="home-option selected" data-home="Asha Kiran Orphanage (fictional · 2.1 km)">
-            <span>🏠 Asha Kiran Orphanage · fictional</span>
-            <span>2.1 km</span>
+          <button class="home-option selected" data-home="an NGO">
+            <span>🤝 NGOs</span>
+            <span>example</span>
           </button>
-          <button class="home-option" data-home="Shanti Niketan Old Age Home (fictional · 1.6 km)">
-            <span>🌿 Shanti Niketan Old Age Home · fictional</span>
-            <span>1.6 km</span>
+          <button class="home-option" data-home="an orphanage">
+            <span>🏠 Orphanage</span>
+            <span>example</span>
           </button>
-          <button class="home-option" data-home="Ankur Night Shelter & NGO (fictional · 3.0 km)">
-            <span>🤝 Ankur Night Shelter &amp; NGO · fictional</span>
-            <span>3.0 km</span>
+          <button class="home-option" data-home="a community shelter">
+            <span>🌿 Community Shelter</span>
+            <span>example</span>
           </button>
         </div>
 
@@ -956,15 +1049,59 @@
       </div>
     </section>
 
+    <!-- Chapter 6: About -->
+    <section class="chapter-panel" id="panel-5">
+      <div class="floating-card dark team-card">
+        <div class="card-kicker">06 · About</div>
+        <h2 class="card-title">Our Team</h2>
+        <p class="team-mission">Our mission: getting canteen surplus to people before it closes.</p>
+        <ul class="team-list">
+          <li><span class="team-name">Vaibhav S Sulakhe</span><span class="team-role">Team Leader</span><a href="https://github.com/vaibhavssulakhe-26" target="_blank" rel="noopener noreferrer">github.com/vaibhavssulakhe-26</a></li>
+          <li><span class="team-name">Chandan S Kumar</span><a href="https://github.com/blackiceobsidian" target="_blank" rel="noopener noreferrer">github.com/blackiceobsidian</a></li>
+          <li><span class="team-name">Chintan V Gowda</span><a href="https://github.com/chintan-v" target="_blank" rel="noopener noreferrer">github.com/chintan-v</a></li>
+          <li><span class="team-name">Jeevan M</span><a href="https://github.com/jeevanm16" target="_blank" rel="noopener noreferrer">github.com/jeevanm16</a></li>
+        </ul>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Step pop-up cards: what each step of the story relies on (features that exist in the app) -->
+  <div class="story-pops" id="story-pops" aria-live="polite">
+    <div class="story-pop" data-from="0.6" data-to="1.35">
+      <div class="pop-step">Step 1 · Food packed, listing posted</div>
+      <div class="pop-title">Safety checklist</div>
+      <p>The canteen confirms a five-point checklist (temperature, handling, allergens, times, transport) before posting, and the claiming agency confirms it again. PlateRelay records this; it does not certify food safety.</p>
+    </div>
+    <div class="story-pop" data-from="1.35" data-to="1.9">
+      <div class="pop-step">Step 2 · One agency claims it</div>
+      <div class="pop-title">Single claim lock</div>
+      <p>A claim is one version-checked update, so only one agency can hold a batch. A second attempt is refused with a “batch locked” message.</p>
+    </div>
+    <div class="story-pop" data-from="1.9" data-to="2.62">
+      <div class="pop-step">Step 3 · The van drives over</div>
+      <div class="pop-title">Pickup code</div>
+      <p>Only the claiming agency sees its pickup code, and the code is checked at pickup. Everywhere else it shows as ****.</p>
+    </div>
+    <div class="story-pop" data-from="2.62" data-to="2.92">
+      <div class="pop-step">Step 4 · Handover</div>
+      <div class="pop-title">Missed-pickup recovery</div>
+      <p>If nobody arrives in the pickup window, the canteen marks a missed pickup. The batch can be reopened for another agency while time remains, or closed as expired.</p>
+    </div>
+    <div class="story-pop" data-from="2.92" data-to="3.45">
+      <div class="pop-step">Step 5 · Receipt</div>
+      <div class="pop-title">Audit trail</div>
+      <p>Each step is written to an append-only, hash-chained audit log, and the handover gets a receipt.</p>
+    </div>
   </div>
 
   <!-- Bottom Persistent Navigation Dock -->
   <nav class="journey-dock" aria-label="Primary Navigation">
     <button class="dock-step active" onclick="navTo(0)">Home</button>
-    <button class="dock-step" onclick="navTo(1)">About</button>
-    <button class="dock-step" onclick="navTo(2)">How It Works</button>
+    <button class="dock-step" onclick="navTo(1)">How It Works</button>
     <button class="dock-step" onclick="navTo(3)">Impact</button>
     <button class="dock-step" onclick="location.href='/app'">Get Started</button>
+    <button class="dock-step" onclick="navTo(5)">About</button>
   </nav>
 
   <!-- Scroll Driver -->
@@ -975,7 +1112,7 @@
   (function () {
     'use strict';
     var root = document.documentElement;
-    var JOURNEY_MAX = 4.6;
+    var JOURNEY_MAX = 5.6;
     var reduceMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
     var state = { journey: 0, target: 0, reduced: !!(reduceMQ && reduceMQ.matches) };
     var pointer = { x: 0, y: 0 };
@@ -995,9 +1132,15 @@
       return mix(stops[2], stops[3], smoothstep(3.2, 4.0, j));
     }
 
-    var chapterLabels = ['01 / HARVEST', '02 / PLATE', '03 / RELAY', '04 / LEDGER', '05 / TERMINAL'];
-    var panels = [0, 1, 2, 3, 4].map(function (i) { return document.getElementById('panel-' + i); });
+    var chapterLabels = ['01 / HARVEST', '02 / PLATE', '03 / RELAY', '04 / LEDGER', '05 / TERMINAL', '06 / TEAM'];
+    // Chapter -> dock button (Home, How It Works, Impact, Get Started, About). How It Works spans two chapters.
+    var dockForChapter = [0, 1, 1, 2, 3, 4];
+    var panels = [0, 1, 2, 3, 4, 5].map(function (i) { return document.getElementById('panel-' + i); });
+    var pops = Array.prototype.slice.call(document.querySelectorAll('.story-pop'));
+    var popsWrap = document.getElementById('story-pops');
+    var lastPop = -2, lastPopDark = null;
     var dockSteps = document.querySelectorAll('.dock-step');
+    var dockEl = document.querySelector('.journey-dock');
     var navLinks = document.querySelectorAll('.nav-link');
     var navGetStarted = document.getElementById('nav-get-started');
     var topbar = document.getElementById('topbar');
@@ -1008,17 +1151,27 @@
 
     function updateUI() {
       var j = state.journey;
-      var idx = Math.min(4, Math.max(0, Math.round(j)));
+      var idx = Math.min(5, Math.max(0, Math.round(j)));
       if (idx !== lastIdx) {
         lastIdx = idx;
         panels.forEach(function (p, i) { if (p) p.classList.toggle('active', i === idx); });
-        dockSteps.forEach(function (d, i) { d.classList.toggle('active', i === idx); });
+        dockSteps.forEach(function (d, i) { d.classList.toggle('active', i === dockForChapter[idx]); });
+        // On narrow screens the dock scrolls sideways: keep the active section in view.
+        var activeStep = dockSteps[dockForChapter[idx]];
+        if (dockEl && activeStep && dockEl.scrollWidth > dockEl.clientWidth + 1) {
+          dockEl.scrollTo({ left: activeStep.offsetLeft - (dockEl.clientWidth - activeStep.offsetWidth) / 2, behavior: state.reduced ? 'auto' : 'smooth' });
+        }
         navLinks.forEach(function (n) { n.classList.toggle('active', Number(n.dataset.nav) === idx); });
         if (navGetStarted) navGetStarted.classList.toggle('active', idx === 4);
         if (journeyReadout) journeyReadout.textContent = chapterLabels[idx];
       }
       var dark = j >= 1.75;
       if (dark !== lastDark) { lastDark = dark; if (topbar) topbar.classList.toggle('is-dark-bg', dark); }
+      // Step pop-up cards follow the scroll position.
+      var pop = -1;
+      pops.forEach(function (el, i) { if (j >= parseFloat(el.dataset.from) && j < parseFloat(el.dataset.to)) pop = i; });
+      if (pop !== lastPop) { lastPop = pop; pops.forEach(function (el, i) { el.classList.toggle('show', i === pop); }); }
+      if (popsWrap && dark !== lastPopDark) { lastPopDark = dark; popsWrap.classList.toggle('on-dark', dark); }
       var c = pageColor(j);
       var bg = 'rgb(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ')';
       if (bg !== lastBg) { lastBg = bg; root.style.backgroundColor = bg; }
@@ -1125,7 +1278,7 @@
     };
 
     // UI Bindings: Chapter 5 Terminal
-    var selectedHome = 'Asha Kiran Orphanage (fictional · 2.1 km)';
+    var selectedHome = 'an NGO';
     document.querySelectorAll('.home-option').forEach(function (btn) {
       btn.addEventListener('click', function () {
         document.querySelectorAll('.home-option').forEach(function (b) { b.classList.remove('selected'); });
@@ -1136,7 +1289,7 @@
 
     window.triggerBroadcast = function () {
       var status = document.getElementById('dispatch-status');
-      status.textContent = 'SAMPLE ONLY — nothing was sent. In the live app, approved agencies such as ' + selectedHome + ' could claim a batch of ' + plateState.portions + ' meals. Open the app to post a real listing.';
+      status.textContent = 'SAMPLE ONLY — nothing was sent. In the live app, an approved agency such as ' + selectedHome + ' could claim a batch of ' + plateState.portions + ' meals. Open the app to post a real listing.';
     };
 
     window.PlateRelay = {
@@ -1590,7 +1743,8 @@
         homes: [[8.4, -2.7, 0.98, -0.42], [12.6, -6.6, 1.16, -0.3]],
         herb: [-6.2, -0.1, 0.95, 0.3],
         crates: [[-3.7, -3.3, 0.88, 0.35], [3.5, -5.2, 0.95, -0.3]],
-        van: [-2.4, -3.7, 0.92, 0.22],
+        van: [...roadPoint(0.04), 0.92, 0],
+        posts: [[-5.0, -0.9, -1, ['Canteen', 'Catering Services', 'Charitable Foundation']], [4.5, -1.3, 1, ['NGOs', 'Orphanage', 'Community Shelter']]],
         scooter: [-0.6, -2.6, 1.0, 0.18],
         dining: [5.9, -0.2, 0.95, -0.3],
         cloche: [2.6, -3.1, 0.88],
@@ -1602,6 +1756,7 @@
       layout.kitchens.forEach(([x, z, s]) => pad(x, z, 1.7 * s));
       layout.homes.forEach(([x, z, s]) => pad(x, z, 1.75 * s));
       pad(layout.van[0], layout.van[1], 1.25);
+      layout.posts.forEach(([x, z]) => pad(x, z, 0.35));
       pad(layout.herb[0], layout.herb[1], 0.95);
       layout.crates.forEach(([x, z]) => pad(x, z, 0.75));
       pad(layout.scooter[0], layout.scooter[1], 0.6);
@@ -1840,10 +1995,61 @@
         });
         body.scale.setScalar(0.37);
         g.add(body);
-        g.position.set(x, y, z); g.rotation.y = rotY; g.scale.setScalar(s);
-        hero.add(g);
-        contact(x, z, 2.2 * s, 1.0 * s, rotY, 0.7);
+        g.scale.setScalar(s);
+        void x; void z; void rotY; void y;
         return g;
+      }
+
+      // Muted text textures for signboards and story labels (generated on a canvas).
+      function labelTexture(lines, opt = {}) {
+        const w = opt.w || 512, h = opt.h || 160;
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const x = c.getContext('2d');
+        const r = opt.radius != null ? opt.radius : 26;
+        x.fillStyle = opt.bg || 'rgba(240, 235, 223, 0.95)';
+        x.beginPath(); x.moveTo(r, 0); x.arcTo(w, 0, w, h, r); x.arcTo(w, h, 0, h, r); x.arcTo(0, h, 0, 0, r); x.arcTo(0, 0, w, 0, r); x.fill();
+        if (opt.border !== false) { x.strokeStyle = opt.border || 'rgba(110, 125, 105, 0.55)'; x.lineWidth = 4; x.stroke(); }
+        x.textAlign = 'center'; x.textBaseline = 'middle';
+        const fam = '"Plus Jakarta Sans", system-ui, sans-serif';
+        if (lines.length === 1) {
+          x.fillStyle = opt.ink || '#4a4336';
+          x.font = `600 ${opt.size || 44}px ${fam}`;
+          if ('letterSpacing' in x) x.letterSpacing = '3px';
+          x.fillText(opt.upper === false ? lines[0] : lines[0].toUpperCase(), w / 2, h / 2 + 2);
+        } else {
+          x.fillStyle = opt.ink || '#3f4a43';
+          x.font = `600 ${opt.size || 42}px ${fam}`;
+          x.fillText(lines[0], w / 2, h * 0.36);
+          x.fillStyle = opt.sub || '#6d7a71';
+          x.font = `500 ${opt.subSize || 30}px ${fam}`;
+          x.fillText(lines[1], w / 2, h * 0.7);
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+        return t;
+      }
+
+      // Fingerpost signboards with generic labels (donor side left, receiver side right).
+      function createFingerpost(x, z, dir, labels) {
+        const g = new THREE.Group();
+        const y = groundY(x, z);
+        add(g, rbox(0.07, 1.6, 0.07, 0.015), M.woodDark, 0, 0.8, 0);
+        add(g, rbox(0.13, 0.05, 0.13, 0.012), M.woodDark, 0, 1.62, 0);
+        add(g, rbox(0.16, 0.06, 0.16, 0.015), M.stone, 0, 0.03, 0);
+        labels.forEach((text, i) => {
+          const arm = new THREE.Group();
+          const L = 1.12, H = 0.2;
+          add(arm, rbox(L, H, 0.04, 0.012), M.wood, dir * (L / 2 + 0.03), 0, 0);
+          const mat = new THREE.MeshStandardMaterial({ map: labelTexture([text], { w: 512, h: 92, radius: 10, size: text.length > 18 ? 34 : 40 }), roughness: 0.85 });
+          add(arm, new THREE.PlaneGeometry(L * 0.95, H * 0.82), mat, dir * (L / 2 + 0.03), 0, 0.022, { cast: false });
+          add(arm, new THREE.PlaneGeometry(L * 0.95, H * 0.82), mat, dir * (L / 2 + 0.03), 0, -0.022, { cast: false, ry: Math.PI });
+          arm.position.y = 1.42 - i * 0.27;
+          arm.rotation.y = (i - 1) * 0.1 * dir;
+          g.add(arm);
+        });
+        g.position.set(x, y, z);
+        hero.add(g);
+        contact(x, z, 0.55, 0.55, 0, 0.45);
       }
 
       function createMealCrateStack(x, z, s, rotY) {
@@ -1947,7 +2153,94 @@
       layout.homes.forEach((a) => createSanctuaryHome(...a));
       createHerbGardenBed(...layout.herb);
       layout.crates.forEach((a) => createMealCrateStack(...a));
-      createDeliveryVan(...layout.van);
+      layout.posts.forEach(([x, z, dir, labels]) => createFingerpost(x, z, dir, labels));
+
+      // The van is animated by scroll, so it is merged on its own and moved by a root group.
+      const vanRoot = new THREE.Group();
+      {
+        const vanModel = createDeliveryVan(0, 0, layout.van[2], 0);
+        mergeStatic(vanModel);
+        vanRoot.add(vanModel);
+        const vb = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: on(8) ? 0.7 : 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+        vb.scale.set(2.2 * layout.van[2], 1, 1.0 * layout.van[2]); vb.position.y = 0.015; vb.renderOrder = 1;
+        vanRoot.add(vb);
+        scene.add(vanRoot);
+      }
+
+      // ---------------------------------------------------------
+      // 6b. SCROLL STORY: packed -> posted -> claimed -> van -> handover (****) -> receipt
+      // ---------------------------------------------------------
+      const story = new THREE.Group();
+      scene.add(story);
+      const roadAt = (t) => { const [rx, rz] = roadPoint(t); return new THREE.Vector3(rx, groundY(rx, rz), rz); };
+      const vanStart = 0.04, vanEnd = 0.95;
+      const smoother = (a, b, v) => { const x = clamp01((v - a) / (b - a)); return x * x * x * (x * (x * 6 - 15) + 10); };
+      const boxMat = imperfect(std('#c2ad88', 0.85), 0.4);
+      function boxStack(cx, cz) {
+        const grp = new THREE.Group();
+        const y = groundY(cx, cz);
+        [[-0.2, 0.12, 0.02], [0.17, 0.12, -0.03], [-0.02, 0.36, 0]].forEach(([bx, by, bz], i) => {
+          const m = add(grp, rbox(0.34, 0.24, 0.28, 0.03), boxMat, bx, by, bz, { ry: i * 0.2 - 0.15 });
+          m.userData.baseY = by;
+        });
+        grp.position.set(cx, y, cz);
+        story.add(grp);
+        return grp;
+      }
+      const sDonor = roadAt(vanStart), sReceiver = roadAt(vanEnd);
+      const donorBoxes = boxStack(sDonor.x - 0.35, sDonor.z + 0.75);
+      const receiverBoxes = boxStack(sReceiver.x + 0.45, sReceiver.z + 0.8);
+      function storyLabel(lines, x, y, z, w, h) {
+        const mat = new THREE.SpriteMaterial({ map: labelTexture(lines, { w: 512, h: 160 }), transparent: true, depthWrite: false, opacity: 0, fog: false, toneMapped: false });
+        const sp = new THREE.Sprite(mat);
+        sp.position.set(x, y, z); sp.scale.set(w, h, 1); sp.userData.base = [w, h];
+        sp.visible = false;
+        story.add(sp);
+        return sp;
+      }
+      const kx = layout.kitchens[0][0], kz = layout.kitchens[0][1], hx = layout.homes[0][0], hz = layout.homes[0][1];
+      const [dpx, dpz] = layout.posts[0], [rpx, rpz] = layout.posts[1];
+      const lblListing = storyLabel(['Listing posted', 'Pickup window set'], kx + 1.3, groundY(kx, kz) + 2.45, kz + 1.4, 1.5, 0.47);
+      const lblClaim = storyLabel(['Claimed by one agency', 'Locked for everyone else'], rpx - 0.7, groundY(rpx, rpz) + 1.95, rpz + 0.3, 1.5, 0.47);
+      const lblCode = storyLabel(['Pickup code', '****'], sReceiver.x - 0.1, sReceiver.y + 1.02, sReceiver.z + 0.2, 1.0, 0.32);
+      const lblReceipt = storyLabel(['Handover receipt', 'Collected · in the audit trail'], sReceiver.x + 0.5, sReceiver.y + 1.3, sReceiver.z + 0.5, 1.5, 0.47);
+      void dpx; void dpz;
+      const storyLabels = [lblListing, lblClaim, lblCode, lblReceipt];
+      const vTan = new THREE.Vector3();
+      function setStack(grp, amount) {
+        grp.visible = amount > 0.001;
+        grp.children.forEach((m, i) => {
+          const a = clamp01(amount * 1.6 - i * 0.3);
+          m.scale.setScalar(Math.max(0.001, a));
+          m.position.y = m.userData.baseY + (1 - a) * 0.35;
+        });
+      }
+      function setLabel(sp, a) {
+        sp.visible = a > 0.005;
+        sp.material.opacity = a * 0.92;
+        const k = 0.88 + 0.12 * a;
+        sp.scale.set(sp.userData.base[0] * k, sp.userData.base[1] * k, 1);
+      }
+      function updateStory(j) {
+        story.visible = j < 4.2;
+        vanRoot.visible = j < 4.2;
+        // 1 food packed, then loaded into the van as it leaves
+        setStack(donorBoxes, smoother(0.3, 0.8, j) * (1 - smoother(1.76, 1.88, j)));
+        // 2 listing posted, 3 one agency claims it
+        setLabel(lblListing, smoother(0.78, 1.0, j) * (1 - smoother(1.28, 1.42, j)));
+        setLabel(lblClaim, smoother(1.62, 1.78, j) * (1 - smoother(2.35, 2.5, j)));
+        // 4 the van drives along the path (eased in and out)
+        const t = vanStart + (vanEnd - vanStart) * smoother(1.84, 2.6, j);
+        const [px, pz] = roadPoint(t);
+        const [nx, nz] = roadPoint(Math.min(1, t + 0.01));
+        vTan.set(nx - px, 0, nz - pz).normalize();
+        vanRoot.position.set(px, groundY(px, pz) + 0.01, pz);
+        vanRoot.rotation.y = -Math.atan2(vTan.z, vTan.x);
+        // 5 handover with the code masked, boxes unloaded, 6 receipt
+        setLabel(lblCode, smoother(2.6, 2.7, j) * (1 - smoother(2.88, 2.96, j)));
+        setStack(receiverBoxes, smoother(2.66, 2.92, j));
+        setLabel(lblReceipt, smoother(2.92, 3.02, j) * (1 - smoother(3.3, 3.42, j)));
+      }
       createCourierScooter(...layout.scooter);
       createCommunityDiningSet(...layout.dining);
       createClocheTable(...layout.cloche);
@@ -2242,50 +2535,6 @@
       pondMesh.receiveShadow = true;
       scene.add(pondMesh);
 
-      const lanterns = [];
-      const pondExtras = new THREE.Group();
-      scene.add(pondExtras);
-      const lanternPositions = [new THREE.Vector3(-4.2, -1.9, -23), new THREE.Vector3(3.8, -1.9, -25), new THREE.Vector3(-1.5, -1.9, -29), new THREE.Vector3(4.5, -1.9, -31)];
-      const glowTex = blobTex;
-      lanternPositions.forEach((pos, idx) => {
-        const g = new THREE.Group();
-        const warm = idx % 2 === 0;
-        const paper = std(warm ? '#f3c98f' : '#cfe3d4', 0.6, { emissive: warm ? '#ffb260' : '#9fd8c0', emissiveIntensity: 1.4 });
-        add(g, rbox(0.34, 0.05, 0.34, 0.015), M.woodDark, 0, 0.02, 0, { cast: false });
-        add(g, lathe([[0, 0], [0.13, 0], [0.16, 0.12], [0.13, 0.3], [0, 0.3]], 14), paper, 0, 0.04, 0, { cast: false });
-        const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6), new THREE.MeshBasicMaterial({ map: glowTex, color: warm ? '#ffb260' : '#9fd8c0', transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
-        glow.rotation.x = -Math.PI / 2; glow.position.y = 0.0;
-        g.add(glow);
-        g.position.set(pos.x, -2.06, pos.z);
-        pondExtras.add(g);
-        lanterns.push({ group: g, phase: idx * 1.4 });
-      });
-      for (let i = 0; i < lanternPositions.length - 1; i++) {
-        const p1 = lanternPositions[i].clone().setY(-1.72), p2 = lanternPositions[i + 1].clone().setY(-1.72);
-        const mid = p1.clone().lerp(p2, 0.5).add(new THREE.Vector3(0, 1.6, 0));
-        const arcGeo = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(p1, mid, p2), 40, 0.012, 6, false);
-        pondExtras.add(new THREE.Mesh(arcGeo, new THREE.MeshBasicMaterial({ color: '#f2d7a6', transparent: true, opacity: 0.4 })));
-      }
-
-      const ripples = [];
-      const rippleGeo = new THREE.RingGeometry(0.15, 0.2, 40);
-      function spawnRipple(x, z) {
-        const r = new THREE.Mesh(rippleGeo, new THREE.MeshBasicMaterial({ color: '#cfe3d4', transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
-        r.rotation.x = -Math.PI / 2;
-        r.position.set(x, -2.02, z);
-        scene.add(r);
-        ripples.push({ mesh: r, age: 0 });
-      }
-      let lastRipple = 0;
-      const onPointer = () => {
-        const j = PR.state.journey;
-        if (j > 1.7 && j < 3.4 && performance.now() - lastRipple > 140) {
-          spawnRipple(PR.pointer.x * 7, -26 + PR.pointer.y * -4);
-          lastRipple = performance.now();
-        }
-      };
-      window.addEventListener('pointermove', onPointer, { passive: true });
-
       // ---------------------------------------------------------
       // 10. CHAPTER 5: DISPATCH DESK, WOODEN CRATE, SERVICE BELL
       // ---------------------------------------------------------
@@ -2319,21 +2568,34 @@
       // 11. CAMERA PATH: long lens, lower and closer
       // ---------------------------------------------------------
       const cameraCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, 1.0, 21),
-        new THREE.Vector3(-0.4, 2.2, -3.4),
-        new THREE.Vector3(0, 4.6, -13.5),
-        new THREE.Vector3(0, 5.0, -24.0),
-        new THREE.Vector3(0, 1.3, -36.0),
-        new THREE.Vector3(0, 1.1, -37.5)
-      ]);
+        new THREE.Vector3(0, 1.0, 21),        // 0 Home
+        new THREE.Vector3(0.2, 3.0, 10.5),    // 1 How It Works: packing and posting at the canteen
+        new THREE.Vector3(1.6, 3.6, 10.5),    // 2 How It Works: claim and the van on the path
+        new THREE.Vector3(1.4, 2.7, 8.6),     // 3 Impact: handover and receipt (right of the ledger card)
+        new THREE.Vector3(1.0, 6.0, -6.0),    // 3.5 rise over the village towards the lake
+        new THREE.Vector3(0, 1.3, -36.0),     // 4 Get Started: desk
+        new THREE.Vector3(0, 2.4, -38.6),     // 5 About
+        new THREE.Vector3(0, 2.5, -39.0)
+      ], false, 'centripetal');
+      // (8 keys: 0..5 plus 3.5 and the end key)
       const lookAtCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(0, -2.0, -3.8),
-        new THREE.Vector3(1.2, -0.6, -12.5),
-        new THREE.Vector3(0, -1.8, -27),
-        new THREE.Vector3(0, -2.0, -32),
+        new THREE.Vector3(-5.6, -1.6, -1.4),
+        new THREE.Vector3(1.8, -2.0, -3.0),
+        new THREE.Vector3(4.3, -1.1, -2.2),
+        new THREE.Vector3(0, -2.6, -24),
         new THREE.Vector3(0, -1.4, -48),
-        new THREE.Vector3(0, -1.4, -49)
-      ]);
+        new THREE.Vector3(0, -1.5, -48.6),
+        new THREE.Vector3(0, -1.5, -48.8)
+      ], false, 'centripetal');
+      // Journey position of each key; the camera hits every key exactly at its chapter.
+      const KEY_J = [0, 1, 2, 3, 3.5, 4, 5, 5.6];
+      function keyParam(j) {
+        let i = 0;
+        while (i < KEY_J.length - 2 && j > KEY_J[i + 1]) i++;
+        const f = clamp01((j - KEY_J[i]) / (KEY_J[i + 1] - KEY_J[i]));
+        return (i + f) / (KEY_J.length - 1);
+      }
 
       // ---------------------------------------------------------
       // 12. DEPTH OF FIELD (slight background blur) + tone mapping
@@ -2554,9 +2816,9 @@
 
       function render(dt, time, rawDt) {
         const j = PR.state.journey;
-        const u = clamp01(j / PR.JOURNEY_MAX);
-        cameraCurve.getPointAt(u, camPos);
-        lookAtCurve.getPointAt(u, lookPos);
+        const u = keyParam(j);
+        cameraCurve.getPoint(u, camPos);
+        lookAtCurve.getPoint(u, lookPos);
         const par = 1 - 0.6 * (1 - smoothstep(0.2, 0.9, j));
         camera.position.copy(camPos);
         camera.position.x += PR.pointer.x * 0.22 * par;
@@ -2590,18 +2852,9 @@
         windUniforms.uSunDirView.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);
         if (j > 1.0) pondUniforms.uTime.value = time;
 
-        const pondOn = j > 0.75 && j < 3.9;
-        pondMesh.visible = pondOn; pondExtras.visible = pondOn;
-        deskGroup.visible = j > 2.6;
-        lanterns.forEach((l) => { l.group.position.y = -2.06 + Math.sin(time * 1.4 + l.phase) * 0.025; l.group.rotation.y = Math.sin(time * 0.4 + l.phase) * 0.3; });
-        for (let i = ripples.length - 1; i >= 0; i--) {
-          const r = ripples[i];
-          r.age += dt;
-          const s = 1 + r.age * 5.5;
-          r.mesh.scale.set(s, s, 1);
-          r.mesh.material.opacity = Math.max(0, 0.5 - r.age * 0.5);
-          if (r.age > 1) { scene.remove(r.mesh); r.mesh.material.dispose(); ripples.splice(i, 1); }
-        }
+        pondMesh.visible = j > 0.75 && j < 4.4;
+        deskGroup.visible = j > 3.3;
+        updateStory(j);
 
         const fly = smoothstep(3.4, 4.1, j);
         crate1.position.y = (1 - fly) * 3.5;
@@ -2646,7 +2899,6 @@
 
       teardown = () => {
         window.removeEventListener('resize', onResize);
-        window.removeEventListener('pointermove', onPointer);
         if (rt) rt.dispose();
         renderer.dispose();
       };
@@ -2654,7 +2906,7 @@
       // Compile every material up front so later chapters don't hitch on first view.
       try { renderer.compile(scene, camera); } catch (e) { /* compile lazily instead */ }
       debug.renderer = gpu.renderer;
-      if (params.has('scene-debug')) { debug.groundY = groundY; debug.camera = camera; debug.wind = windUniforms; debug.foliage = foliage; debug.shafts = shafts; }
+      if (params.has('scene-debug')) { debug.groundY = groundY; debug.camera = camera; debug.wind = windUniforms; debug.foliage = foliage; debug.shafts = shafts; debug.labels = storyLabels; }
       debug.drawGroups = drawGroups;
       PR.attach(render);
     }
