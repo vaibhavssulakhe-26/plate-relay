@@ -1106,16 +1106,10 @@
           <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
           <div class="kv-list">
             ${kvRow("Qty", `<span class="tabular-nums">${escapeHtml(nextBatch.quantity)}</span>`)}
-            ${kvRow("Serves", escapeHtml(servesText(nextBatch)))}
             ${kvRow("Window", `<span class="countdown ${cd.urgent ? "urgent" : ""}" data-deadline="${escapeHtml(nextBatch.pickup_deadline)}">${nextBatch.status === "collected" ? "Picked Up" : cd.text}</span>`)}
-            ${kvRow("Deadline", `<span class="tabular-nums">${fmtDate(nextBatch.pickup_deadline)}</span>`)}
             ${kvRow("Donor", escapeHtml(nextBatch.canteen_name))}
             ${kvRow("Zone", escapeHtml(zoneLabel(nextBatch.zone, nextBatch.region)))}
-            ${kvRow("Location", escapeHtml(nextBatch.location))}
-            ${kvRow("Status", escapeHtml(humanize(nextBatch.status)))}
-            ${kvRow("Allergens", nextBatch.allergens?.length ? escapeHtml(nextBatch.allergens.join(", ")) : "None")}
           </div>
-          <div class="next-step"><strong>Next:</strong> ${escapeHtml(nextStepText(nextBatch))}</div>
           <div class="badge-row">${renderListingBadges(nextBatch)}</div>
           <div class="hud-card-actions">
             <a href="/batches/${nextBatch.id}" data-route-link class="btn primary btn-sm" data-tip="Inspect locks & recovery">Inspect</a>

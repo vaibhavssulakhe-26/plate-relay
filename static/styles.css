@@ -469,7 +469,8 @@ body.map-route.map-intro-active .pr-notice-line {
   box-shadow: var(--shadow-glass);
   transition: opacity 420ms var(--ease-ui), transform 220ms var(--ease-ui), border-color 180ms var(--ease-ui), box-shadow 220ms var(--ease-ui);
 }
-.hud-card { padding: 12px 14px; background: rgba(255, 255, 255, 0.82); }
+.hud-card { padding: 11px 13px; background: rgba(255, 255, 255, 0.82); }
+.hud-card .kv-row { padding: 2px 0; font-size: 0.77rem; }
 .compact-card { margin-bottom: 12px; padding: 10px 14px; }
 .card-top {
   display: flex;
@@ -781,11 +782,11 @@ body.map-route.map-intro-active .pr-notice-line {
   overflow: visible;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 .hud-column::-webkit-scrollbar { display: none; }
-.hud-left { position: absolute; top: 14px; left: 14px; }
-.hud-right { position: absolute; top: 14px; right: 14px; }
+.hud-left { position: absolute; top: 12px; left: 14px; }
+.hud-right { position: absolute; top: 12px; right: 14px; }
 
 .metric-hero-row { display: flex; align-items: baseline; gap: 8px; margin-top: 2px; }
 .metric-giant { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; color: var(--ink); }
