@@ -134,6 +134,22 @@ live concurrent race via `POST /api/listings/<id>/simulate-race` (**Simulate 2-A
 - **No Food-Safety Certification**: Checklists and window warnings record self-reported donor/receiver attestations and operational deadlines only; PlateRelay does not inspect or certify food quality.
 - **Local Single-File SQLite Concurrency**: Designed for hackathon evaluation and moderate single-host traffic using SQLite transactions (`lock_version` + partial unique index), not geo-distributed multi-node queues.
 
-## AI Assistance & External Code Disclosure
-- **AI Coding Tools**: AI coding assistants were used to help draft, structure, and test backend modules (`clock.py`, `audit.py`, `recovery.py`, `rules.py`), API tests, documentation, and the synchronized multi-page `ui1` frontend (`static/index.html`, `static/styles.css`, `static/map.js`, `static/app.js`). All workflows, state transitions, and compliance constraints were reviewed against the hackathon test suite.
-- **External Fonts & Packages**: Uses **MapLibre GL JS v5** (`BSD-3-Clause`, zero API key) + **OpenFreeMap / OpenStreetMap / CARTO** Positron map tiles for the real globe/street view, Google Fonts (`Plus Jakarta Sans` & `JetBrains Mono` with system fallbacks), and Python Flask/Gunicorn/`sqlite3` (see `requirements.txt`).
+## AI Tools & External Resources Disclosure
+
+The following AI tools were used during the development of Plate Relay:
+
+| AI Tool | Purpose |
+|---|---|
+| ChatGPT (OpenAI) | Brainstorming, technical guidance, debugging assistance and documentation support. |
+| Google Stitch | UI design exploration and interface design inspiration. |
+| Google Antigravity | AI-assisted development, code assistance and project workflow support. |
+| Hermes | AI-assisted development and technical troubleshooting, where used. |
+
+**Transparency:** AI tools were used to assist development and documentation (including backend modules `clock.py`, `audit.py`, `recovery.py`, `rules.py`, API tests, documentation, and frontend UI work). The project team is responsible for reviewing, understanding, testing and validating the final implementation.
+
+### External Libraries, Frameworks & Assets
+- **Python packages (`requirements.txt`):** Flask (`3.1.3`), Gunicorn (`27.0.1`), pytest (`9.2.0`), and Python standard library `sqlite3`.
+- **Mapping & tiles:** **MapLibre GL JS v5** (`BSD-3-Clause`, zero API key) with **OpenFreeMap / OpenStreetMap / CARTO** Positron map tiles (and a Canvas 2D offline fallback).
+- **Fonts:** Google Fonts (`Plus Jakarta Sans` & `JetBrains Mono`, with system fallbacks).
+
+The team understands the submitted code and takes responsibility for its functionality and correctness.
