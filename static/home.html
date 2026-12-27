@@ -879,7 +879,10 @@
       .story-pops { top: 64px; left: 14px; right: 14px; width: auto; }
       .story-pop { padding: 8px 12px; font-size: 0.7rem; }
       .story-pop p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-      #panel-3 { padding-top: 150px; }
+      #panel-3 { padding-top: 164px; }
+      /* Short phones: keep the ledger between the pop-up card and the dock; it scrolls inside if needed. */
+      #panel-3 { padding-bottom: 84px; }
+      #panel-3 .paper-sheet { max-height: 100%; overflow-y: auto; }
       .team-list a { margin-left: 0; }
       .plate-ui, .pond-ui {
         bottom: 78px;
@@ -938,7 +941,7 @@
         <div class="card-kicker">02 · Living Portion Tag · Sample scenario, fictional</div>
         <div class="card-title">Every plate carries time.</div>
         <p style="font-size:0.84rem; opacity:0.8; line-height:1.5;">
-          Move your cursor to tilt the stoneware plate. Adjust live batch specs to stamp the meal tag:
+          Watch the canteen pack the batch and post it. Adjust the sample batch below to see what the listing carries:
         </p>
 
         <div class="control-row">
@@ -2215,13 +2218,40 @@
           m.position.y = m.userData.baseY + (1 - a) * 0.35;
         });
       }
+      // A label fades out while it overlaps the visible pop-up card (any screen size).
+      const popsEl = document.getElementById('story-pops');
+      const camRight = new THREE.Vector3(), camUp = new THREE.Vector3(), cornerV = new THREE.Vector3();
+      let popRect = null;
+      function overlapsPop(sp) {
+        if (!popRect) return false;
+        const W = window.innerWidth, H = window.innerHeight;
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          cornerV.copy(sp.position).addScaledVector(camRight, a * sp.scale.x / 2).addScaledVector(camUp, b * sp.scale.y / 2).project(camera);
+          if (cornerV.z > 1) return false;
+          const x = (cornerV.x + 1) * 0.5 * W, y = (1 - cornerV.y) * 0.5 * H;
+          minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+        }
+        const m = 10;
+        return maxX > popRect.left - m && minX < popRect.right + m && maxY > popRect.top - m && minY < popRect.bottom + m;
+      }
       function setLabel(sp, a) {
+        sp.userData.clear = sp.userData.clear == null ? 1 : sp.userData.clear;
+        if (a > 0.005) {
+          const target = overlapsPop(sp) ? 0 : 1;
+          sp.userData.clear += (target - sp.userData.clear) * 0.2;
+          a *= sp.userData.clear;
+        }
         sp.visible = a > 0.005;
         sp.material.opacity = a * 0.92;
         const k = 0.88 + 0.12 * a;
         sp.scale.set(sp.userData.base[0] * k, sp.userData.base[1] * k, 1);
       }
       function updateStory(j) {
+        camRight.setFromMatrixColumn(camera.matrixWorld, 0);
+        camUp.setFromMatrixColumn(camera.matrixWorld, 1);
+        const shown = popsEl && popsEl.querySelector('.story-pop.show');
+        popRect = shown ? shown.getBoundingClientRect() : null;
         story.visible = j < 4.2;
         vanRoot.visible = j < 4.2;
         // 1 food packed, then loaded into the van as it leaves

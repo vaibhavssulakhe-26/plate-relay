@@ -31,6 +31,12 @@ CREATE TABLE IF NOT EXISTS listings (
     flagged_at      TEXT,
     flagged_by      INTEGER REFERENCES users(id),
     lock_version    INTEGER NOT NULL DEFAULT 1,
+    -- In-app photo capture: device location at capture (rounded to ~110 m) and the server's own time.
+    photo_source       TEXT,   -- 'in_app_camera' when a photo was sent with a capture location
+    photo_lat          REAL,
+    photo_lng          REAL,
+    photo_accuracy_m   REAL,
+    photo_captured_at  TEXT,   -- server clock when the photo was received, never the client's time
     checklist_accepted INTEGER NOT NULL DEFAULT 0,  -- canteen confirmed safe storage + allergens listed
     status          TEXT NOT NULL DEFAULT 'available'
         CHECK (status IN ('available','claimed','collected','expired','cancelled')),

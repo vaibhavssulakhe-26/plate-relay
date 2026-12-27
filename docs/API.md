@@ -130,6 +130,14 @@ Request:
   JPEG/PNG only; the file's signature must match the type; at most 200 KB decoded.
   The whole request body is capped at 300 KB (`413 {"error": ...}` above that).
   Bad photos give `400` with `fields.photo`.
+- `photo_location` (**required whenever `photo` is sent**): the device location at the moment the
+  photo was taken in the app, `{"lat": 12.9716, "lng": 77.5946, "accuracy_m": 25}` (`accuracy_m`
+  optional, positive metres). Missing or invalid → `400` with `fields.photo_location`; sending it
+  without a photo is also `400`. The server rounds it to 3 decimals (~110 m) before storing and
+  ignores any time the client sends: it records its own clock time as `photo_captured_at`.
+  The web app only offers in-app camera capture (no gallery upload) and asks for location
+  permission at capture; if either is refused, the listing is posted without a photo.
+  The location is reported by the browser and **is not verified** by PlateRelay.
 
 `201`:
 ```json
@@ -142,9 +150,17 @@ Request:
   "created_at": "2026-12-27T05:00:00Z", "checklist_accepted": true,
   "category": "cooked", "pickup_start": "2026-12-27T05:00:00Z",
   "expires_at": "2026-12-27T09:30:00Z", "photo_url": "/api/listings/1/photo",
+  "photo_capture": {
+    "source": "in_app_camera", "label": "Captured in app",
+    "captured_at": "2026-12-27T05:00:00Z", "approx_lat": 12.97, "approx_lng": 77.59,
+    "accuracy_m": 25.0,
+    "note": "Location is reported by the device's browser; PlateRelay does not verify it."
+  },
   "is_sample": false
 }
 ```
+`photo_capture` is `null` when there is no photo. Listing reads expose only an approximate
+location (2 decimals, about 1 km).
 `400`:
 ```json
 {"error": "Validation failed", "fields": {"diet": "must be 'veg' or 'non-veg'"}}

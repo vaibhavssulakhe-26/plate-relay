@@ -78,6 +78,44 @@ def parse_photo(value):
     return mime, raw
 
 
+def _finite_number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def parse_photo_location(value):
+    """Return (lat, lng, accuracy_m) for the device location sent with an in-app photo.
+
+    Coordinates are rounded to 3 decimals (~110 m) before storage; the precise fix is not kept.
+    The location is reported by the browser and cannot be verified by the server.
+    """
+    if not isinstance(value, dict):
+        raise ValueError("required with a photo: {lat, lng, accuracy_m} from the device at capture time")
+    lat, lng, acc = value.get("lat"), value.get("lng"), value.get("accuracy_m")
+    if not _finite_number(lat) or not -90 <= lat <= 90:
+        raise ValueError("lat must be a number between -90 and 90")
+    if not _finite_number(lng) or not -180 <= lng <= 180:
+        raise ValueError("lng must be a number between -180 and 180")
+    if acc is not None and (not _finite_number(acc) or acc <= 0 or acc > 100000):
+        raise ValueError("accuracy_m must be a positive number of metres (at most 100000)")
+    return round(lat, 3), round(lng, 3), (round(float(acc), 1) if acc is not None else None)
+
+
+def photo_capture_json(r):
+    """Public capture details: approximate (~1 km) location and the server's receive time."""
+    keys = r.keys()
+    if "photo_source" not in keys or not r["photo_source"] or not r["has_photo"]:
+        return None
+    return {
+        "source": r["photo_source"],
+        "label": "Captured in app",
+        "captured_at": r["photo_captured_at"],
+        "approx_lat": round(r["photo_lat"], 2) if r["photo_lat"] is not None else None,
+        "approx_lng": round(r["photo_lng"], 2) if r["photo_lng"] is not None else None,
+        "accuracy_m": r["photo_accuracy_m"],
+        "note": "Location is reported by the device's browser; PlateRelay does not verify it.",
+    }
+
+
 def create_app(db_path=None, samples=None):
     app = Flask(__name__, static_folder="static", static_url_path="/static")
     app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_BYTES
@@ -156,6 +194,7 @@ def create_app(db_path=None, samples=None):
             "zone": r["zone"], "region": zones.region_of(r["zone"]),
             "expires_at": r["expires_at"] or r["pickup_deadline"],
             "photo_url": "/api/listings/%d/photo" % r["id"] if r["has_photo"] else None,
+            "photo_capture": photo_capture_json(r),
             "is_sample": bool(r["is_sample"]),
             "relist_count": int(r["relist_count"] or 0),
             "recovery_status": r["recovery_status"],
@@ -446,11 +485,19 @@ def create_app(db_path=None, samples=None):
             if expires and expires < deadline:
                 errors["expires_at"] = "must not be before pickup_deadline"
         photo = None
+        photo_loc = None
         if data.get("photo") is not None:
             try:
                 photo = parse_photo(data["photo"])
             except ValueError as e:
                 errors["photo"] = str(e)
+            # Photos come only from in-app capture and must carry the device location.
+            try:
+                photo_loc = parse_photo_location(data.get("photo_location"))
+            except ValueError as e:
+                errors["photo_location"] = str(e)
+        elif data.get("photo_location") is not None:
+            errors["photo_location"] = "only allowed together with a photo"
         zone = data.get("zone", user["zone"])
         if zone is not None and zone not in zones.ZONE_REGION:
             errors["zone"] = "unknown zone; see GET /api/zones"
@@ -461,11 +508,16 @@ def create_app(db_path=None, samples=None):
         cur = c.execute(
             "INSERT INTO listings (canteen_id, food_name, quantity, diet, allergens, prepared_at,"
             " pickup_deadline, location, checklist_accepted, status, created_at, category, pickup_start,"
-            " expires_at, has_photo, zone) VALUES (?,?,?,?,?,?,?,?, 1, 'available', ?, ?, ?, ?, ?, ?)",
+            " expires_at, has_photo, zone, photo_source, photo_lat, photo_lng, photo_accuracy_m,"
+            " photo_captured_at) VALUES (?,?,?,?,?,?,?,?, 1, 'available', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (user["id"], data["food_name"].strip(), str(data["quantity"]).strip(), diet,
              json.dumps([a.strip() for a in allergens]), db.iso(prepared), db.iso(deadline),
              data["location"].strip(), db.iso(now), category, db.iso(start), db.iso(expires),
-             1 if photo else 0, zone),
+             1 if photo else 0, zone,
+             "in_app_camera" if photo else None,
+             photo_loc[0] if photo else None, photo_loc[1] if photo else None,
+             photo_loc[2] if photo else None,
+             db.iso(now) if photo else None),
         )
         if photo:
             c.execute("INSERT INTO listing_photos (listing_id, mime, data) VALUES (?,?,?)",

@@ -14,6 +14,7 @@ from test_migration import OLD_SCHEMA  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 100
 JPG = b"\xff\xd8\xff\xe0" + b"\x00" * 100
+LOC = {"lat": 12.9716, "lng": 77.5946, "accuracy_m": 25}  # device location sent with in-app photos
 
 
 def data_url(raw, mime):
@@ -104,9 +105,9 @@ def test_expiry_still_on_deadline(env):
 @pytest.mark.parametrize("raw,mime", [(PNG, "image/png"), (JPG, "image/jpeg")])
 def test_photo_roundtrip(env, raw, mime):
     _, c, _ = env
-    j = post(c, photo=data_url(raw, mime)).get_json()
+    j = post(c, photo=data_url(raw, mime), photo_location=LOC).get_json()
     assert j["photo_url"] == "/api/listings/%d/photo" % j["id"]
-    assert "base64" not in str(j) and "photo" not in {k for k in j if k != "photo_url"}
+    assert "base64" not in str(j) and "photo" not in {k for k in j if k not in ("photo_url", "photo_capture")}
     r = c.get(j["photo_url"])
     assert r.status_code == 200 and r.data == raw and r.mimetype == mime
     assert r.headers["X-Content-Type-Options"] == "nosniff"
@@ -138,7 +139,7 @@ def test_bad_photos(env, photo):
 def test_photo_exactly_200kb_ok(env):
     _, c, _ = env
     raw = b"\x89PNG\r\n\x1a\n" + b"\x00" * (200 * 1024 - 8)
-    assert post(c, photo=data_url(raw, "image/png")).status_code == 201
+    assert post(c, photo=data_url(raw, "image/png"), photo_location=LOC).status_code == 201
 
 
 def test_request_size_cap(env):
