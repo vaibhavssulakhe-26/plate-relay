@@ -258,6 +258,25 @@ a { color: inherit; }
   cursor: pointer;
 }
 
+/* Slim, always-visible scope notice under the header (every route) */
+.pr-notice-line {
+  max-width: 1400px;
+  margin: 5px auto 0;
+  padding: 2px 12px;
+  width: fit-content;
+  pointer-events: auto;
+  text-align: center;
+  font-size: 0.7rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ink-secondary);
+  background: var(--glass-subtle);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--green-border);
+  border-radius: var(--radius-pill);
+}
+
 /* ---- Main & Route Views ---------------------------------------------- */
 .pr-main { position: relative; z-index: 1; flex: 1; width: 100%; padding-bottom: 66px; }
 .container { max-width: 1320px; margin: 0 auto; padding: 12px 20px 28px; }
@@ -848,6 +867,10 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; fon
   .lifecycle-stepper { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 640px) {
+  /* Hidden hover tooltips must not widen the page on phones (caused sideways scroll). */
+  [data-tip]:not(:hover):not(:focus-visible)::after { display: none; }
+  [data-tip]::after { max-width: min(240px, calc(100vw - 32px)); }
+  .pr-notice-line { font-size: 0.66rem; border-radius: var(--radius-md); }
   .form-grid-2 { grid-template-columns: 1fr; }
   .batches-grid { grid-template-columns: 1fr; }
   .lifecycle-stepper { grid-template-columns: 1fr; }
